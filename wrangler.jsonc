@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "tts-workbench",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-12-01",
+  // 前端构建产物（vite build 输出到 web/dist）。/api/* 先进 Worker，其余路径走静态资源并对前端路由做 SPA 回退。
+  "assets": {
+    "directory": "./web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  // 密钥不要写在这里：MIMO_API_KEY / FISH_API_KEY / ACCESS_CODE 用 wrangler secret 或控制台录入。
+  "vars": {
+    "MIMO_BASE_URL": "https://api.xiaomimimo.com/v1",
+    "FISH_BASE_URL": "https://api.fish.audio"
+  }
+}

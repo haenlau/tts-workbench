@@ -1,0 +1,258 @@
+# TTS 工作台 · 交接手册
+
+> 这份手册是项目的权威文档。接手任何相关工作先读它。
+> 最后更新：2026-12-05
+
+## 1. 这是什么
+
+一个同时接入 **小米 MiMo** 与 **Fish Audio** 的在线语音合成工作台，部署在 Cloudflare Workers 上。
+
+功能范围是两家引擎能力的交集：
+
+| 能力 | 说明 |
+|---|---|
+| 文本转语音 | 选引擎、选音色、输入文本，生成音频，在线试听并下载 |
+| 音色克隆 | 上传音频样本得到自己的音色，两家引擎都能用 |
+| 音色设计 | 用文字描述生成新音色 |
+| 风格控制 | 自然语言指令 + 标签快捷插入（两家语法不同，界面按引擎切换） |
+| 音色库 | MiMo 预置音色、我的音色、Fish 模型、Fish 公开音色库 |
+| 历史记录 | 自动保存每次生成，可回听、下载、复用参数 |
+
+输出格式：MP3 / WAV 两家都支持；Fish 额外支持 Opus、PCM。
+
+## 2. 目录结构
+
+```
+tts-workbench/
+├── package.json            单一根配置，CI 一条命令即可构建
+├── wrangler.jsonc          Worker 配置：入口、静态资源目录、默认接入地址
+├── vite.config.ts          前端构建 + 本地开发用的 /api 中间件
+├── tsconfig.json
+├── .dev.vars.example       密钥模板；复制为 .dev.vars 后填写（.dev.vars 不入库）
+├── shared/api/
+│   ├── contract.ts         前后端共用的常量与类型
+│   └── core.ts             /api 的全部处理逻辑（Worker 与本地开发共用同一份）
+├── worker/index.ts         Worker 入口：/api → core，其余 → 静态资源
+├── scripts/dev.mjs         本地开发启动器（探测系统代理后拉起 Vite）
+└── web/
+    ├── index.html
+    └── src/
+        ├── App.tsx         启动流程、访问码门、布局与导航
+        ├── api/            请求封装、错误解析、引擎配置、访问码状态
+        ├── audio/          WAV 解析与封装、解码与合并、播放互斥、下载命名
+        ├── components/     基础 UI、播放器、对话框、提示、错误条、试听
+        ├── lib/            工具函数、路由、通用 Hook
+        ├── pages/          Studio / Voices / Clone / Design / History / Settings
+        ├── providers/      引擎适配层：types · presets · mimo · fish
+        └── storage/        IndexedDB（音色、历史）、设置、备份导入导出
+```
+
+## 3. 架构
+
+```
+浏览器（React 19 + Vite + TypeScript + Tailwind v4）
+   │  同源请求 /api/*，带 X-Access-Code 请求头
+   ▼
+Cloudflare Worker（worker/index.ts → shared/api/core.ts）
+   ├─ GET /api/config    是否需要访问码、哪些引擎已配置（绝不返回密钥）
+   ├─ GET /api/access    校验访问码
+   ├─ /api/mimo/*        白名单路径 → MIMO_BASE_URL，注入 Authorization
+   ├─ /api/fish/*        白名单路径 → FISH_BASE_URL，注入 Authorization
+   └─ 其余路径           静态资源 web/dist（前端路由做 SPA 回退）
+```
+
+### 请求链路
+
+| 方法 | 路径 | 上游 |
+|---|---|---|
+| GET | `/api/config` | 无 |
+| GET | `/api/access` | 无 |
+| POST | `/api/mimo/chat/completions` | `MIMO_BASE_URL` + `/chat/completions` |
+| GET | `/api/mimo/models` | `MIMO_BASE_URL` + `/models`（测试连接） |
+| POST | `/api/fish/v1/tts` | `FISH_BASE_URL` + `/v1/tts` |
+| POST | `/api/fish/v1/voice-design` | `FISH_BASE_URL` + `/v1/voice-design` |
+| GET / POST | `/api/fish/model` | `FISH_BASE_URL` + `/model` |
+| GET / PATCH / DELETE | `/api/fish/model/:id` | `FISH_BASE_URL` + `/model/:id` |
+| GET | `/api/fish/wallet/self/api-credit` | 余额查询 |
+
+### 三条硬约定
+
+1. **密钥只存在于 Worker 的环境变量里。** 浏览器永远拿不到；浏览器发来的 `Authorization`、`Cookie` 会被丢弃，密钥只在代理层注入。
+2. **代理层不解析请求体和响应体。** Worker 免费版每次请求只有 10ms CPU，而 MiMo 克隆请求体可达十几 MB，所以一律流式透传。
+3. **错误原样透传。** 上游的非 2xx 状态码和响应体不改写，前端把引擎原话显示出来并附一句处理建议。不做静默回退——例如 Fish 对无法识别的模型名会悄悄回退到付费模型，这种事不替用户做决定。
+
+### 路径白名单
+
+加新接口时只改 `shared/api/core.ts` 里的 `ROUTES` 一张表。白名单之外一律 404，防止 Worker 被当成开放代理。
+
+## 4. 本地开发
+
+### 环境要求
+
+- Node.js ≥ 22.12（项目 `.nvmrc` 为 24）
+- npm
+
+### 第一次启动
+
+```bash
+npm install
+cp .dev.vars.example .dev.vars    # 然后填入两家的 Key
+npm run dev                       # 打开 http://localhost:5173
+```
+
+### 关于代理（重要）
+
+`api.fish.audio` 在部分网络下 DNS 被污染，直连会超时。因此本地开发**不经过 workerd**，而是让 Vite 开发服务器直接运行 `shared/api/core.ts` 里的同一份代理逻辑（Node 进程），出站请求走代理：
+
+- `scripts/dev.mjs` 会自动探测代理：优先读环境变量 `HTTPS_PROXY`，否则读 Windows 系统代理设置。
+- 代理通过 Node 的 `NODE_USE_ENV_PROXY` 生效，这个变量只在进程启动时读取，所以启动器是先设好再拉起 Vite。
+- 不想走代理：`TTS_DEV_NO_PROXY=1 npm run dev`。
+- 指定代理：`HTTPS_PROXY=http://127.0.0.1:7890 npm run dev`。
+
+线上 Worker 在 Cloudflare 网络内直连两家引擎，不需要任何代理。
+
+### 其它命令
+
+| 命令 | 作用 |
+|---|---|
+| `npm run dev` | 本地开发（带热更新） |
+| `npm run typecheck` | 仅做类型检查 |
+| `npm run build` | 类型检查 + 生产构建，输出到 `web/dist` |
+| `npm run dev:worker` | 构建后用 `wrangler dev` 本地跑真正的 Worker 运行时 |
+| `npm run deploy` | 构建并部署（需要 `CLOUDFLARE_API_TOKEN`） |
+
+`wrangler dev` 跑在 workerd 里，出站请求不走系统代理，所以在这种网络下访问不了 Fish；它只用于验证 Worker 运行时本身的行为。
+
+## 5. 环境变量
+
+| 变量 | 类型 | 必填 | 说明 |
+|---|---|---|---|
+| `MIMO_API_KEY` | Secret | 是 | MiMo 的 API Key |
+| `FISH_API_KEY` | Secret | 是 | Fish Audio 的 API Key |
+| `MIMO_BASE_URL` | 变量 | 否 | 默认 `https://api.xiaomimimo.com/v1` |
+| `FISH_BASE_URL` | 变量 | 否 | 默认 `https://api.fish.audio` |
+| `ACCESS_CODE` | Secret | 否 | 设置后只有持有访问码的人能使用 |
+
+- **MiMo 的 Base URL 要带 `/v1`**，代理会在后面拼接 `/chat/completions`。
+- **Fish 走原生 REST 接口**，不是 OpenAI 兼容接口。如果把 `FISH_BASE_URL` 指向只透传 OpenAI 兼容接口的中转站，音色设计和模型管理会不可用。
+- 两个 Base URL 已写在 `wrangler.jsonc` 的 `vars` 里，可在控制台直接改。
+- 密钥**不要**写进 `wrangler.jsonc`，用 `wrangler secret put NAME` 或控制台录入。
+
+## 6. 部署
+
+### 方式 A：GitHub + Workers Builds（推荐，推送即部署）
+
+1. 把仓库推到 GitHub。
+2. Cloudflare 控制台 → Workers & Pages → 创建应用 → 选择 GitHub 仓库。
+3. 构建设置：根目录 `/`，构建命令 `npm run build`，部署命令 `npx wrangler deploy`，生产分支 `main`。
+4. 打开 Worker → Settings → Variables and Secrets，添加 `MIMO_API_KEY`、`FISH_API_KEY`（选 Secret 类型），以及可选的 `ACCESS_CODE`。
+5. 之后每次 `git push` 到 `main` 自动构建部署。
+
+注意：控制台里 Worker 的名字必须与 `wrangler.jsonc` 的 `name`（`tts-workbench`）一致，否则构建失败。免费版每月 3000 构建分钟，每次构建约 1 分钟。
+
+### 方式 B：本机直接部署
+
+```bash
+CLOUDFLARE_API_TOKEN=... npm run deploy
+```
+
+Token 需要「Edit Cloudflare Workers」权限。本机不要运行 `wrangler login`，授权回调会卡死。
+
+### 自定义域名
+
+Worker → Settings → Domains & Routes → 添加自定义域（域名需已托管在同一个 Cloudflare 账号）。
+
+## 7. 数据存储
+
+全部数据只存在用户的浏览器里，没有任何服务端存储：
+
+| 数据 | 位置 | 内容 |
+|---|---|---|
+| 音色元数据 | IndexedDB `voices` | 名称、描述、样本文本、Fish 模型 ID |
+| 音色样本音频 | IndexedDB `voiceAudio` | 原始音频 Blob |
+| 历史元数据 | IndexedDB `history` | 引擎、音色、文本、参数 |
+| 历史音频 | IndexedDB `historyAudio` | 音频 Blob |
+| 设置与访问码 | localStorage `tsw.settings` | 默认参数、访问码 |
+
+- 音频与元数据分开存：列表加载时只读元数据，不占内存。
+- 历史最多保留 300 条，超出自动清理最旧的。
+- 设置页提供导出 / 导入备份（ZIP）。
+
+## 8. 两家引擎的接口要点
+
+### 小米 MiMo
+
+- OpenAI 兼容的 `POST /chat/completions`。
+- **要合成的文本放在 `assistant` 消息里**；`user` 消息可选，放风格指令。
+- 三个模型：`mimo-v2.5-tts`（预置音色）、`mimo-v2.5-tts-voicedesign`（`user` 消息必填，内容即音色描述）、`mimo-v2.5-tts-voiceclone`（`audio.voice` 传 `data:<mime>;base64,...`）。
+- 克隆样本只接受 MP3 / WAV，base64 之后不超过 10 MB。
+- 输出格式 `mp3` / `wav` / `pcm` / `pcm16`。
+- 限流：每个模型 100 RPM / 10M TPM。
+- 错误体是 OpenAI 风格：`{ error: { message, code, type } }`。
+
+### Fish Audio
+
+- TTS：`POST /v1/tts`，模型通过请求头 `model` 指定。**默认模型 `s3-pro-free`**。
+- 音色设计：`POST /v1/voice-design`，请求头 `model: voice-design-1`；会拒绝任何未定义的字段；候选音频是 WAV（base64）；`reference_text` 上限按接口参考页取 150 字符；按请求计费（$0.01），与候选数量无关。
+- 克隆：`POST /model`（multipart），得到持久模型后用 `reference_id` 引用。官方说明持久模型比每次内联样本音质更好、延迟更低。
+- 风格：S2 / S3 系列用 `[方括号]` 写自然语言提示；S1 用 `(圆括号)`。
+- 错误体：`{ status, message, reason? }`。
+
+### 工作台里的统一抽象
+
+一个「音色引用」有四种来源：`preset`（仅 MiMo）、`sample`（本地克隆样本）、`design`（设计音色）、`fish-model`（仅 Fish）。
+
+本地音色（`sample` / `design`）在两家引擎上都能用：
+
+- **MiMo**：样本 → 内联 base64 随请求发送；设计音色 → 用保存的文字描述。
+- **Fish**：用样本自动创建持久模型并记住 ID。设计音色用的是设计产出的那段试听音频。关联的模型被删除后会自动重建一次。
+
+要新增第三家引擎：在 `web/src/providers/` 下加一个适配器，在 `providers/index.ts` 注册，再在 `core.ts` 的 `ROUTES` 里加白名单。
+
+## 9. 验证状态
+
+**做过的：**
+
+- 通读两家官方文档，并用不带密钥的请求实测了错误体结构、CORS 预检、模型列表外形。
+- 类型检查通过；生产构建通过；Worker 脚本本地打包（`wrangler deploy --dry-run`）通过。
+
+**没有做过的（需要用真实 Key 联调后确认）：**
+
+- 没有在浏览器里实际运行过界面。
+- 没有发起过任何带真实密钥的合成请求。
+
+因此下面这些点属于「按文档实现、尚未实测」，联调时请优先关注：
+
+| 事项 | 现状 | 如果不符 |
+|---|---|---|
+| Fish `s3-pro-free` 是否被识别为免费模型 | 作为默认模型 | 余额为 0 时若返回 402，说明被回退到了付费模型，改 `providers/presets.ts` 的 `DEFAULT_FISH_MODEL` |
+| MiMo `format: mp3` 的实际输出 | 按 `audio/mpeg` 处理 | 下载后检查文件头；不是 MP3 的话在 `providers/mimo.ts` 调整 |
+| MiMo 单次合成的长度上限 | 文档未写；超限时按 `finish_reason = length` 报错 | 实测后在合成工作台调整长文本提示阈值 |
+| Fish Opus 输出的容器格式 | 按文件头自动判断（Ogg / WebM） | 浏览器放不了时界面会提示下载后播放 |
+| Fish 公开音色的示例音频地址 | 直接播放官方 R2 地址 | 网络不可达时只有「试听」不可用，「用于合成」不受影响 |
+| 音色设计的候选 `audio_base64` | 按 WAV 处理 | 文档明确写的是 WAV 字节 |
+
+## 10. 已知限制
+
+- **长文本**：Fish 由服务端自动分段。MiMo 单次上限未知，超限会明确报错而不是给半截音频；暂未做自动分段与合并。
+- **流式**：MiMo 在整段音频生成完毕后一次性返回，长文本等待较久，界面显示已等待时间；Fish 边生成边返回，界面显示已接收字节数。暂不支持边生成边播放。
+- **PCM** 只能下载，浏览器无法试听。
+- **访问控制只有单一访问码**，没有多用户账号；所有知道访问码的人共用站主的额度。
+- **数据不跨设备**：换浏览器或清除站点数据会丢失，需要用设置页的备份功能迁移。
+
+## 11. 二期候选
+
+流式边生成边播放 · 长文本自动分段与合并 · 本地转码（FLAC / AAC / M4A）· Fish 独有能力（多角色对话、字幕时间轴、语音转写、Audio Infill）· 访客自带 Key · 云端同步 · 更多引擎
+
+## 12. 排错
+
+| 现象 | 原因与处理 |
+|---|---|
+| 打开页面提示「需要访问码」 | Worker 设置了 `ACCESS_CODE`。向站主索取，或在控制台删掉这个 Secret |
+| 提示「引擎尚未配置密钥」 | 对应的 `*_API_KEY` 没有配置。本地检查 `.dev.vars`，线上检查控制台的 Secrets |
+| Fish 请求 402 | 该模型没有额度。新账户先用免费模型 `s3-pro-free`，或去 Fish 充值 |
+| MiMo 请求 421 | 内容被安全策略过滤，调整文本 |
+| 429 | 触发限流。MiMo 每模型 100 RPM；Fish 按并发限制 |
+| 本地开发 Fish 请求超时，MiMo 正常 | 代理没生效。确认系统代理已开启，或用 `HTTPS_PROXY=... npm run dev` 指定 |
+| 界面上某个音色的 Fish 模型报 404 | 模型已在别处删除。工作台会自动重建一次；仍不行就到「音色库 → 我的音色 → 编辑」里解除关联 |
+| 点击「错误条」里的「查看原始响应」 | 能看到引擎返回的原始内容，排查时把它一并贴出来 |
