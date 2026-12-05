@@ -63,9 +63,78 @@ async function fetchModels(filters: Record<string, string>, page: number): Promi
 export const listMyFishModels = (page: number): Promise<FishModelPage> =>
   fetchModels({ self: 'true', sort_by: 'created_at' }, page);
 
-/** 公开音色库。title 会匹配名称、描述和标签。 */
-export const searchPublicFishModels = (title: string, page: number): Promise<FishModelPage> =>
-  fetchModels(title.trim() ? { title: title.trim() } : {}, page);
+/**
+ * 公开音色库。title 会匹配名称、描述和标签；language 按语言筛选（一次只能传一种）。
+ *
+ * 注意不带条件时接口默认按热度排，前 100 个里中文音色只有个位数（2026-12-05 实测：英语 44、西语 24、俄语 10、
+ * 阿拉伯语 10、日语 5、中文 3），所以在已加载的结果里排一下序没有意义。要“中文优先”必须按语言分别去取，
+ * 见下面的 PUBLIC_LANGUAGE_GROUPS。
+ */
+export const searchPublicFishModels = (title: string, page: number, language?: string): Promise<FishModelPage> =>
+  fetchModels(
+    {
+      ...(title.trim() ? { title: title.trim() } : {}),
+      ...(language ? { language } : {}),
+    },
+    page,
+  );
+
+export type PublicLanguageGroupId = 'zh' | 'ja' | 'en' | 'other';
+
+export interface PublicLanguageGroup {
+  id: PublicLanguageGroupId;
+  /** 传给接口的 language 参数；“其他语言”没有对应的筛选值，只能不带条件去取。 */
+  language: string | null;
+  label: string;
+}
+
+/**
+ * 公开音色库的分组和展示顺序：中文优先，其次日语、英语，最后是其余语言。
+ * 每种语言各有独立的 1000 条窗口，互不挤占。
+ */
+export const PUBLIC_LANGUAGE_GROUPS: readonly PublicLanguageGroup[] = [
+  { id: 'zh', language: 'zh', label: '中文' },
+  { id: 'ja', language: 'ja', label: '日语' },
+  { id: 'en', language: 'en', label: '英语' },
+  { id: 'other', language: null, label: '其他语言' },
+];
+
+/**
+ * 一个音色属于哪一组：按 中文 → 日语 → 英语 的优先级认它会的语言，
+ * 所以会多种语言的音色只出现在最靠前的那一组，不会重复；三种都不会的归入“其他语言”。
+ * “其他语言”那组的接口查询不带语言条件，返回里混着前三组的音色，调用方要用这个函数再筛一遍。
+ */
+export function publicGroupOf(model: FishModel): PublicLanguageGroupId {
+  const codes = (model.languages ?? []).map((code) => code.toLowerCase());
+  if (codes.some((code) => code.startsWith('zh'))) return 'zh';
+  if (codes.some((code) => code.startsWith('ja'))) return 'ja';
+  if (codes.some((code) => code.startsWith('en'))) return 'en';
+  return 'other';
+}
+
+const LANGUAGE_LABELS: Record<string, string> = {
+  zh: '中文',
+  ja: '日语',
+  en: '英语',
+  ko: '韩语',
+  es: '西班牙语',
+  fr: '法语',
+  de: '德语',
+  ru: '俄语',
+  pt: '葡萄牙语',
+  it: '意大利语',
+  ar: '阿拉伯语',
+  th: '泰语',
+  vi: '越南语',
+  id: '印尼语',
+  hi: '印地语',
+  tr: '土耳其语',
+  nl: '荷兰语',
+  pl: '波兰语',
+};
+
+/** 音色卡上显示的语言名。接口给的是语言代码，表里没有的原样显示。 */
+export const languageLabel = (code: string): string => LANGUAGE_LABELS[code.toLowerCase()] ?? code;
 
 export async function deleteFishModel(id: string): Promise<void> {
   await request(`/fish/model/${encodeURIComponent(id)}`, { method: 'DELETE' });

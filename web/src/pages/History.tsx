@@ -159,8 +159,8 @@ export function HistoryPage() {
             options={[
               { value: 'all', label: '全部' },
               { value: 'favorites', label: favoriteCount > 0 ? `收藏 · ${favoriteCount}` : '收藏' },
-              { value: 'mimo', label: 'MiMo' },
               { value: 'fish', label: 'Fish' },
+              { value: 'mimo', label: 'MiMo' },
             ]}
           />
         </div>

@@ -13,7 +13,17 @@ import { describeError } from '../lib/errors';
 import { formatBytes, formatCount, formatDateTime, formatDuration, parseServerTime } from '../lib/format';
 import { useDebouncedValue } from '../lib/hooks';
 import { navigate, useRoute } from '../lib/router';
-import { deleteFishModel, listMyFishModels, searchPublicFishModels, type FishModel, type FishModelPage } from '../providers/fish';
+import {
+  PUBLIC_LANGUAGE_GROUPS,
+  deleteFishModel,
+  languageLabel,
+  listMyFishModels,
+  publicGroupOf,
+  searchPublicFishModels,
+  type FishModel,
+  type FishModelPage,
+  type PublicLanguageGroup,
+} from '../providers/fish';
 import { MIMO_PRESETS } from '../providers/presets';
 import type { VoiceRef } from '../providers/types';
 import type { LocalVoice } from '../storage/db';
@@ -35,16 +45,19 @@ const TABS: Array<{ id: TabId; label: string }> = [
   { id: 'design', label: 'AI 设计' },
 ];
 
+/** “发现音色”默认打开哪一边。Fish 是优先引擎，所以先看 Fish 公开音色库。 */
+const DEFAULT_SUB: DiscoverSub = 'public';
+
 /**
  * 解析地址参数。旧版把 MiMo 预置 / 我的音色 / Fish 模型 / 公开音色库做成四个分页，
  * 这些旧地址（#/voices?tab=…）现在也都要能打开。
  */
 function resolveView(params: URLSearchParams | null): View {
   const tab = params?.get('tab');
-  if (tab === 'clone' || tab === 'mine' || tab === 'fish') return { tab: 'clone', sub: 'presets' };
-  if (tab === 'design') return { tab: 'design', sub: 'presets' };
+  if (tab === 'clone' || tab === 'mine' || tab === 'fish') return { tab: 'clone', sub: DEFAULT_SUB };
+  if (tab === 'design') return { tab: 'design', sub: DEFAULT_SUB };
   if (tab === 'public') return { tab: 'discover', sub: 'public' };
-  return { tab: 'discover', sub: params?.get('sub') === 'public' ? 'public' : 'presets' };
+  return { tab: 'discover', sub: params?.get('sub') === 'presets' ? 'presets' : DEFAULT_SUB };
 }
 
 export function VoicesPage() {
@@ -82,8 +95,8 @@ export function VoicesPage() {
             value={view.sub}
             onChange={openSub}
             options={[
-              { value: 'presets', label: 'MiMo 预置音色' },
               { value: 'public', label: 'Fish 公开音色库' },
+              { value: 'presets', label: 'MiMo 预置音色' },
             ]}
           />
           {view.sub === 'presets' ? <PresetSection /> : <PublicLibrarySection />}
@@ -538,7 +551,7 @@ function modelMeta(model: FishModel, withDate: boolean): string[] {
   return [
     model.author?.nickname,
     withDate && created !== null ? formatDateTime(created) : '',
-    model.languages?.length ? model.languages.join(' / ') : '',
+    model.languages?.length ? model.languages.map(languageLabel).join(' / ') : '',
     typeof model.task_count === 'number' ? `使用 ${formatCount(model.task_count)} 次` : '',
   ].filter((item): item is string => item !== undefined && item !== '');
 }
@@ -669,15 +682,94 @@ function FishModelsSection() {
 
 // ------------------------------------------------------------------ 公开音色库
 
+/**
+ * 公开音色库里的一种语言，各自翻页。
+ * 接口不带条件时默认按热度排，几乎全是英语和西语音色，所以按语言分别取，才能做到中文在前。
+ */
+function PublicLanguageGroupSection({
+  group,
+  query,
+  configured,
+}: {
+  group: PublicLanguageGroup;
+  query: string;
+  configured: boolean;
+}) {
+  const models = usePagedModels(
+    useCallback((page: number) => searchPublicFishModels(query, page, group.language ?? undefined), [query, group.language]),
+    configured,
+  );
+  // “其他语言”那组的查询不带语言条件，返回里混着前三组的音色，按归属筛掉
+  const items = group.language ? models.items : models.items.filter((model) => publicGroupOf(model) === 'other');
+  const empty = query ? `没有匹配这个关键词的${group.label}音色。` : `暂时没有可用的${group.label}音色。`;
+
+  return (
+    <section className="space-y-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="text-sm font-semibold text-ink">{group.label}</h3>
+        {items.length > 0 && <span className="text-xs tabular-nums text-faint">已显示 {items.length} 个</span>}
+      </div>
+
+      {models.status === 'running' && models.items.length === 0 && (
+        <p className="flex items-center gap-1.5 text-xs text-faint">
+          <Spinner />
+          正在检索…
+        </p>
+      )}
+      {models.status === 'error' && <ErrorBar error={models.error} onRetry={() => void models.refresh()} />}
+      {models.status === 'done' && items.length === 0 && (
+        <p className="rounded-xl border border-dashed border-line px-4 py-5 text-center text-xs text-faint">{empty}</p>
+      )}
+
+      {items.length > 0 && (
+        <div className="grid gap-3 lg:grid-cols-2">
+          {items.map((model) => (
+            <ModelCard
+              key={model._id}
+              name={model.title}
+              seed={`fish-model:${model._id}`}
+              meta={modelMeta(model, false)}
+              description={model.description}
+              tags={model.tags}
+              actions={
+                <>
+                  <SampleButton model={model} />
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    icon={<ArrowRight className="size-3.5" aria-hidden />}
+                    disabled={model.state !== 'trained'}
+                    onClick={() => navigate('studio', { provider: 'fish', kind: 'fish-model', id: model._id, name: model.title })}
+                  >
+                    用于合成
+                  </Button>
+                </>
+              }
+            />
+          ))}
+        </div>
+      )}
+
+      {models.status === 'done' && models.hasMore && (
+        <div className="flex justify-end">
+          <Button onClick={() => void models.loadMore()}>加载更多{group.label}音色</Button>
+        </div>
+      )}
+      {models.status === 'done' && !models.hasMore && models.items.length > 0 && models.windowLimited && (
+        <p className="text-right text-xs text-faint">Fish 只开放排名靠前的一部分{group.label}音色，用关键词搜索可以看到更多。</p>
+      )}
+    </section>
+  );
+}
+
 function PublicLibrarySection() {
   const config = useEngineConfig().config;
   const [keyword, setKeyword] = useState('');
   const query = useDebouncedValue(keyword.trim(), 350);
   const configured = Boolean(config?.providers?.fish?.configured);
-  const models = usePagedModels(useCallback((page: number) => searchPublicFishModels(query, page), [query]), configured);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       {!configured && (
         <Alert tone="warning" title="Fish 尚未配置密钥">
           配置 FISH_API_KEY 后才能检索公开音色库。
@@ -695,52 +787,10 @@ function PublicLibrarySection() {
         />
       </div>
 
-      {models.status === 'running' && models.items.length === 0 && (
-        <p className="flex items-center gap-1.5 text-xs text-faint">
-          <Spinner />
-          正在检索…
-        </p>
-      )}
-      {models.status === 'error' && <ErrorBar error={models.error} onRetry={() => void models.refresh()} />}
-      {models.status === 'done' && models.items.length === 0 && (
-        <EmptyState icon={<Search className="size-5" aria-hidden />} title="没有找到匹配的音色" description="换个关键词试试，英文关键词的结果通常更多。" />
-      )}
-
-      <div className="grid gap-3 lg:grid-cols-2">
-        {models.items.map((model) => (
-          <ModelCard
-            key={model._id}
-            name={model.title}
-            seed={`fish-model:${model._id}`}
-            meta={modelMeta(model, false)}
-            description={model.description}
-            tags={model.tags}
-            actions={
-              <>
-                <SampleButton model={model} />
-                <Button
-                  size="sm"
-                  variant="primary"
-                  icon={<ArrowRight className="size-3.5" aria-hidden />}
-                  disabled={model.state !== 'trained'}
-                  onClick={() => navigate('studio', { provider: 'fish', kind: 'fish-model', id: model._id, name: model.title })}
-                >
-                  用于合成
-                </Button>
-              </>
-            }
-          />
+      {configured &&
+        PUBLIC_LANGUAGE_GROUPS.map((group) => (
+          <PublicLanguageGroupSection key={group.id} group={group} query={query} configured={configured} />
         ))}
-      </div>
-
-      {models.status === 'done' && models.hasMore && (
-        <div className="flex justify-center">
-          <Button onClick={() => void models.loadMore()}>加载更多</Button>
-        </div>
-      )}
-      {models.status === 'done' && !models.hasMore && models.items.length > 0 && models.windowLimited && (
-        <p className="text-center text-xs text-faint">Fish 只开放排名靠前的一部分公开音色，缩小关键词范围可以看到更多结果。</p>
-      )}
     </div>
   );
 }

@@ -52,7 +52,7 @@ import {
   type VoiceKind,
   type VoiceRef,
 } from '../providers/types';
-import { useSettings } from '../storage/settings';
+import { getSettings, updateSettings, useSettings, type Settings } from '../storage/settings';
 import { addHistory, patchHistory, type HistoryEntry, useHistory } from '../storage/history';
 import { getVoice, useVoices } from '../storage/voices';
 import { VoicePickerDialog } from './VoicePicker';
@@ -121,6 +121,16 @@ function defaultMimoVoice(): VoiceRef {
   return { kind: 'preset', id: preset.id, name: preset.name };
 }
 
+/**
+ * 这个引擎上次用的音色；没有、或者在它上面已经用不了，就退到各引擎的默认：
+ * MiMo 有内置的默认音色，Fish 没有，只能先空着等用户挑。
+ */
+function restoreVoice(engine: ProviderId, lastVoices: Settings['lastVoices']): VoiceRef | null {
+  const remembered = lastVoices[engine];
+  if (remembered && voiceCompatibility(remembered, engine).ok) return remembered;
+  return engine === 'mimo' ? defaultMimoVoice() : null;
+}
+
 function speedToMimoSpeed(speed: number | undefined): MimoSpeed {
   if (speed === undefined || speed === 1) return 'normal';
   return speed < 1 ? 'slow' : 'fast';
@@ -170,7 +180,8 @@ export function StudioPage() {
   const preview = useVoicePreview();
 
   const [provider, setProvider] = useState<ProviderId>(settings.defaultProvider);
-  const [voice, setVoice] = useState<VoiceRef | null>(() => (settings.defaultProvider === 'mimo' ? defaultMimoVoice() : null));
+  // 打开时先恢复上次在这个引擎上用的音色
+  const [voice, setVoice] = useState<VoiceRef | null>(() => restoreVoice(settings.defaultProvider, settings.lastVoices));
   const [text, setText] = useState('');
   const [style, setStyle] = useState('');
   const [directorOn, setDirectorOn] = useState(false);
@@ -277,8 +288,8 @@ export function StudioPage() {
       if (local) {
         setVoice({ kind: entry.voiceKind, id: entry.voiceId, name: local.name });
       } else {
-        setVoice(entry.provider === 'mimo' ? defaultMimoVoice() : null);
-        toast.error(`音色「${entry.voiceName}」已被删除，已切换到默认音色。`);
+        setVoice(restoreVoice(entry.provider, getSettings().lastVoices));
+        toast.error(`音色「${entry.voiceName}」已被删除，已换回这个引擎上次用的音色。`);
       }
     },
     [settings.fishModel, toast],
@@ -309,16 +320,46 @@ export function StudioPage() {
     if (reuse) applyReuse(reuse);
   }, [route, toast, applyReuse]);
 
-  // 切换引擎后：当前音色在新引擎上不可用就换默认音色，格式不支持就回到 MP3
+  // 切换引擎后：当前音色在新引擎上也能用就保持不动；用不了先换回这个引擎上次用的，再不行才换默认音色。
+  // 格式不支持就回到 MP3。首次渲染不算“切换”，所以拿上一轮的引擎比对一下
+  const previousProviderRef = useRef(provider);
   useEffect(() => {
-    if (provider === 'mimo') {
-      if (!voice || !voiceCompatibility(voice, 'mimo').ok) setVoice(defaultMimoVoice());
-    } else if (voice && !voiceCompatibility(voice, 'fish').ok) {
-      setVoice(null);
-    }
+    if (previousProviderRef.current === provider) return;
+    previousProviderRef.current = provider;
     if (!AUDIO_FORMATS[provider].includes(format)) setFormat('mp3');
-    // 只在切换引擎时执行，所以故意不把 voice / format 列进依赖
-  }, [provider]);
+    if (voice && voiceCompatibility(voice, provider).ok) return;
+    setVoice(restoreVoice(provider, getSettings().lastVoices));
+  }, [provider, voice, format]);
+
+  // 记住每个引擎各自上次用的音色：下次打开创作台、或者切回这个引擎时直接恢复
+  useEffect(() => {
+    if (!voice || !voiceCompatibility(voice, provider).ok) return;
+    const remembered = getSettings().lastVoices[provider];
+    if (remembered && remembered.kind === voice.kind && remembered.id === voice.id) return;
+    updateSettings({
+      lastVoices: { ...getSettings().lastVoices, [provider]: { kind: voice.kind, id: voice.id, name: voice.name } },
+    });
+  }, [voice, provider]);
+
+  // 恢复出来的如果是本地音色，它可能已经被删了：打开时确认一下，不在了就退回默认
+  useEffect(() => {
+    const initial = voice;
+    if (!initial || (initial.kind !== 'sample' && initial.kind !== 'design')) return;
+    if (getSettings().lastVoices[provider]?.id !== initial.id) return;
+    let cancelled = false;
+    void getVoice(initial.id).then(
+      (local) => {
+        // 期间用户已经换了别的音色，就不再动
+        if (cancelled || local) return;
+        setVoice((current) => (current?.id === initial.id ? restoreVoice(provider, { mimo: null, fish: null }) : current));
+      },
+      // 读不到音色库时先保留：真有问题，合成的时候会把原因报出来
+      () => undefined,
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // 换格式后采样率可能不在可选范围内（例如 MP3 只有 44.1k / 32k）
   useEffect(() => {
@@ -326,9 +367,9 @@ export function StudioPage() {
     if (allowed.length && !allowed.includes(sampleRate)) setSampleRate(allowed[0]);
   }, [format]);
 
-  /** 用指定的引擎合成一次，成功后整理成一条 Take。 */
+  /** 用指定的引擎合成一次，成功后整理成一条 Take。seq 是这次生成的编号，由 run 按发起顺序分配。 */
   const synthesizeFor = useCallback(
-    async (target: ProviderId, content: string, signal: AbortSignal): Promise<Take> => {
+    async (target: ProviderId, content: string, signal: AbortSignal, seq: number): Promise<Take> => {
       const source = voice;
       if (!source) throw new ProviderError('请先选择一个音色。', 'VOICE_REQUIRED');
 
@@ -388,10 +429,9 @@ export function StudioPage() {
         );
       }
 
-      seqRef.current += 1;
       return {
-        id: `take:${seqRef.current}`,
-        seq: seqRef.current,
+        id: `take:${seq}`,
+        seq,
         title: truncate(content, 40),
         subtitle: `${PROVIDER_NAMES[target]} · ${source.name}`,
         provider: target,
@@ -419,14 +459,22 @@ export function StudioPage() {
       const content = text.trim();
       if (!voice || !content || targets.length === 0) return;
 
-      abortRef.current?.abort();
-      const controller = new AbortController();
-      abortRef.current = controller;
-      setBusyProviders(targets);
-      setErrors({});
-      setReceived({});
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+    setBusyProviders(targets);
+    setErrors({});
+    setReceived({});
 
-      const settled = await Promise.allSettled(targets.map((target) => synthesizeFor(target, content, controller.signal)));
+    // Take 的编号按发起顺序分配，而不是按返回的先后：A/B 时 Fish 那一轨排在上面、也是自动播放的那一轨，
+    // 不会因为哪家先返回而调换。失败的请求会空出一个编号，无伤大雅
+    const numbers = new Map<ProviderId, number>();
+    targets.forEach((target, index) => {
+      numbers.set(target, seqRef.current + targets.length - index);
+    });
+    seqRef.current += targets.length;
+
+    const settled = await Promise.allSettled(targets.map((target) => synthesizeFor(target, content, controller.signal, numbers.get(target) ?? 0)));
       // 期间被取消或被新一次请求取代：收尾工作已经交给对方，这里直接退出
       if (abortRef.current !== controller) return;
       abortRef.current = null;
@@ -630,7 +678,8 @@ export function StudioPage() {
                   icon={<ArrowLeftRight className="size-3.5" aria-hidden />}
                   disabled={busy || abReason !== null}
                   title={abReason ?? undefined}
-                  onClick={() => void run(['mimo', 'fish'])}
+                  // Fish 排在前面请求：它是优先引擎，那一轨在上面、也先自动播放
+                  onClick={() => void run(['fish', 'mimo'])}
                 >
                   双引擎 A/B 对比
                 </Button>
@@ -713,8 +762,8 @@ export function StudioPage() {
                   value={provider}
                   onChange={setProvider}
                   options={[
-                    { value: 'mimo', label: <EngineOption provider="mimo" /> },
                     { value: 'fish', label: <EngineOption provider="fish" /> },
+                    { value: 'mimo', label: <EngineOption provider="mimo" /> },
                   ]}
                 />
               </div>

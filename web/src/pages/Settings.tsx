@@ -42,8 +42,8 @@ export function SettingsPage() {
         description="两家的密钥保存在 Cloudflare Worker 的环境变量里，浏览器接触不到。这里只能查看配置状态并测试连通性。"
       >
         <div className="grid gap-4 md:grid-cols-2">
-          <EngineCard provider="mimo" />
           <EngineCard provider="fish" />
+          <EngineCard provider="mimo" />
         </div>
       </Section>
 
@@ -66,18 +66,9 @@ export function SettingsPage() {
 
       <Section title="关于">
         <div className="space-y-1.5 text-xs leading-relaxed text-muted">
-          <p>Air1 v{APP_VERSION} · 同时接入小米 MiMo 与 Fish Audio，部署在 Cloudflare Workers。</p>
+          <p>Air1 v{APP_VERSION} · 同时接入 Fish Audio 与小米 MiMo，部署在 Cloudflare Workers。</p>
           <p>
             引擎文档：
-            <a
-              href="https://mimo.mi.com/docs/zh-CN/quick-start/usage-guide/audio/speech-synthesis-v2.5"
-              target="_blank"
-              rel="noreferrer"
-              className="text-accent hover:underline"
-            >
-              MiMo 语音合成
-            </a>
-            {' · '}
             <a
               href="https://docs.fish.audio/developer-guide/getting-started/quickstart"
               target="_blank"
@@ -85,6 +76,15 @@ export function SettingsPage() {
               className="text-accent hover:underline"
             >
               Fish Audio 快速开始
+            </a>
+            {' · '}
+            <a
+              href="https://mimo.mi.com/docs/zh-CN/quick-start/usage-guide/audio/speech-synthesis-v2.5"
+              target="_blank"
+              rel="noreferrer"
+              className="text-accent hover:underline"
+            >
+              MiMo 语音合成
             </a>
           </p>
         </div>
@@ -273,8 +273,8 @@ function DefaultsSection() {
             value={settings.defaultProvider}
             onChange={(value) => updateSettings({ defaultProvider: value })}
             options={[
-              { value: 'mimo', label: 'MiMo' },
               { value: 'fish', label: 'Fish Audio' },
+              { value: 'mimo', label: 'MiMo' },
             ]}
           />
         </Field>

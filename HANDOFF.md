@@ -1,7 +1,7 @@
 # Air1 · 交接手册
 
 > 这份手册是项目的权威文档。接手任何相关工作先读它。
-> 最后更新：2026-12-05（Air1 改版）
+> 最后更新：2026-12-05（Air1 改版；同日改为 Fish 优先、公开音色库按语言分组、emoji 图标）
 
 ## 1. 这是什么
 
@@ -31,6 +31,14 @@
 
 旧地址 `#/clone`、`#/design` 仍然能打开，会跳到音色中心对应的分页。localStorage 的键名（`tsw.settings`、`tsw.theme`、`tsw.stash`）和 IndexedDB 的结构沿用改版前的，老数据不用迁移。
 
+### Fish 优先（2026-12-05 定的）
+
+- **默认引擎是 Fish Audio。** 界面里凡是两家引擎并排出现的地方（创作台的引擎开关、设置页的引擎卡片和默认引擎、音频库筛选、试听按钮、音色选择弹窗的分组）都把 Fish 放在前面。想用 MiMo：在创作台右侧切一下，或者到设置页把默认引擎改回去。
+- **设置带版本号了**（存在 `tsw.settings` 里的 `v` 字段，现在是 2）。第 1 版的设置只要改过任何一项，就会把当时的默认值 MiMo 一并存下来，分不出是不是用户自己选的，所以从旧版升上来时一律回到新的默认引擎，确实想要 MiMo 的要在设置页重选一次。以后再改默认值，照这个办法把 `SCHEMA_VERSION` 加一并处理旧数据，不要直接改 `DEFAULT_SETTINGS` 了事。
+- **每个引擎各自记住上次用的音色**（`lastVoices.mimo` / `lastVoices.fish`）。打开创作台恢复默认引擎的那一个；切换引擎时当前音色用不了，也先换回这个引擎上次用的。Fish 没有内置的默认音色，没有这一条的话每次打开都是「请先选择音色」。恢复的是本地音色时会先确认它还在。
+- **Fish 公开音色库按语言分组展示**：中文 → 日语 → 英语 → 其他语言，各组各自翻页。原因见第 8 节：接口默认按热度排，不按语言分别取的话中文音色根本露不出来。
+- **网站图标和 logo 是 🎧 emoji**，见下面的「换图标」。
+
 ### 和设计稿不一样的地方
 
 改版参考的是一份「声境 Studio」效果图，落地时按两家引擎的实际情况做了取舍，不是逐像素复刻：
@@ -50,13 +58,15 @@ tts-workbench/
 ├── vite.config.ts          前端构建 + 本地开发用的 /api 中间件
 ├── tsconfig.json
 ├── .dev.vars.example       密钥模板；复制为 .dev.vars 后填写（.dev.vars 不入库）
+├── THIRD_PARTY_NOTICES.md  第三方素材声明（目前只有 logo 用的 Fluent Emoji，MIT）
 ├── shared/api/
 │   ├── contract.ts         前后端共用的常量与类型
 │   └── core.ts             /api 的全部处理逻辑（Worker 与本地开发共用同一份）
 ├── worker/index.ts         Worker 入口：/api → core，其余 → 静态资源
 ├── scripts/dev.mjs         本地开发启动器（探测系统代理后拉起 Vite）
 └── web/
-    ├── index.html         首屏前按 localStorage 决定 dark 类，避免主题闪烁
+    ├── index.html         首屏前按 localStorage 决定 dark 类，避免主题闪烁；网站图标的 <link> 也在这里
+    ├── public/            favicon.svg（🎧 emoji，和界面里的 logo 是同一张图）及由它渲染的三个 PNG
     └── src/
         ├── App.tsx         启动流程、访问码门、外壳（侧边栏 / 顶栏 / 底部播放器）
         ├── api/            请求封装、错误解析、引擎配置、访问码状态
@@ -89,6 +99,13 @@ tts-workbench/
 - **同一个 `id` 可能带上新的音频**（每次试听都是重新合成的）。对象 URL 缓存记住的是「id + Blob」，Blob 变了就重新生成；`playTrack` 会把队列里同一条换成这次传入的版本。
 - `playTrack` 之后立刻把 `playing` 置为 true，`play()` 被拒绝时再改回错误状态；每次播放带一个会话号，上一次播放遗留的落空不作数。
 - 新增一处「点一下出声」的地方，直接调 `playTrack(track, queue?)`；要「已在播放则暂停」就先比 `player.currentId` 再 `togglePlay()`。不要另起 `<audio>`。
+
+**换网站图标（logo 和 favicon 是同一张图）：**
+
+1. 素材用 [Microsoft Fluent Emoji](https://github.com/microsoft/fluentui-emoji) 的扁平版 SVG（MIT），或者任何别的 SVG；用了别家的素材就往 `THIRD_PARTY_NOTICES.md` 里加一条。
+2. 照 `web/public/favicon.svg` 的样子把素材包进一层 `<svg>`，垫一块深色圆角底板（耳机是白色的，不垫底板在浅色标签栏和浅色主题里看不见）。**根节点上的 `fill="none"` 不能删**：素材里有路径没有自带填充，靠它才不可见，漏了会在图案中间多出一块黑色。
+3. 用浏览器把这张 SVG 分别按 192 / 180 / 32 像素渲染成 `icon-192.png`、`apple-touch-icon.png`、`favicon-32.png`（Safari 不认 SVG 图标，手机加到主屏幕也要用 PNG）。
+4. `web/index.html` 里四个 `<link>` 和 `web/src/App.tsx` 里的 `BRAND_ICON` 各带一个 `?v=`，一起加一。浏览器对网站图标缓存得很凶，不加的话你自己都看不到新图标。
 
 ## 3. 架构
 
@@ -215,7 +232,7 @@ Worker → Settings → Domains & Routes → 添加自定义域（域名需已�
 | 音色样本音频 | IndexedDB `voiceAudio` | 原始音频 Blob |
 | 音频库元数据 | IndexedDB `history` | 引擎、音色、文本、参数、是否星标（`favorite`） |
 | 音频库音频 | IndexedDB `historyAudio` | 音频 Blob |
-| 设置与访问码 | localStorage `tsw.settings` | 默认参数、访问码 |
+| 设置与访问码 | localStorage `tsw.settings` | 默认参数、访问码、各引擎上次用的音色；带版本号 `v`（见第 1 节） |
 | 外观 | localStorage `tsw.theme` | 只有值恰好是 `light` 才用浅色，其余情况一律深色 |
 
 - 音频与元数据分开存：列表加载时只读元数据，不占内存。轮到某条音频播放时才去取 Blob。
@@ -239,6 +256,13 @@ Worker → Settings → Domains & Routes → 添加自定义域（域名需已�
 - TTS：`POST /v1/tts`，模型通过请求头 `model` 指定。**默认模型 `s3-pro-free`**。
 - 音色设计：`POST /v1/voice-design`，请求头 `model: voice-design-1`；会拒绝任何未定义的字段；候选音频是 WAV（base64）；`reference_text` 上限按接口参考页取 150 字符；按请求计费（$0.01），与候选数量无关。
 - 克隆：`POST /model`（multipart），得到持久模型后用 `reference_id` 引用。官方说明持久模型比每次内联样本音质更好、延迟更低。
+- **公开音色库的列表（`GET /model`，不带 Key 也能查）**，2026-12-05 实测：
+  - 不带条件时按热度排，前 100 个里英语 44、西语 24、俄语 10、阿拉伯语 10、日语 5、**中文只有 3 个**；换 `sort_by=task_count` 也差不多。所以「中文优先」不能靠给已加载的结果排序。
+  - `language` 参数按语言筛选，一次只能传一种（`language=zh,en` 返回空），可以和 `title` 叠加。每种语言各有独立的 1000 条窗口（`language=zh` 翻到第 10 页才结束），中文音色至少有 1000 个。
+  - `languages` 字段是语言代码数组，如 `["zh"]`，少数音色会多种语言（`["en","ja","zh"]`）。
+  - `page_size` 最大 100（更大的没试）。工作台里仍然是每页 20 条。
+  - 没有办法查「排除某几种语言」：「其他语言」那一组只能不带条件去取，再按归属筛掉前三组的。
+  - 分组和归属规则都在 `providers/fish.ts`（`PUBLIC_LANGUAGE_GROUPS`、`publicGroupOf`）：按 中文 → 日语 → 英语 的优先级认音色会的语言，会多种语言的只出现在最靠前的那一组。
 - 风格：S2 / S3 系列用 `[方括号]` 写自然语言提示；S1 用 `(圆括号)`。
 - 错误体：`{ status, message, reason? }`。
 
@@ -259,11 +283,12 @@ Worker → Settings → Domains & Routes → 添加自定义域（域名需已�
 
 - 通读两家官方文档，并用不带密钥的请求实测了错误体结构、CORS 预检、模型列表外形。
 - 2026-12-05 Air1 改版（全局播放器、创作台重排、音色中心、音频库、新配色）：类型检查通过；生产构建通过；通读了一遍改动做逻辑自查，并核对了构建产物里用到的样式类都已生成。
+- 2026-12-05 第二次调整（默认引擎改 Fish、公开音色库按语言分组、emoji 图标）：类型检查通过；生产构建通过。公开库的 `language` 参数、分页窗口、语言分布是不带 Key 直接请求接口实测的（数据见第 8 节）。三个 PNG 图标是实际渲染出来并逐像素核对过的（透明圆角、底板颜色、图案中间没有多余的黑块）。
 - Worker 脚本本地打包（`wrangler deploy --dry-run`）通过。
 
 **没有做过的：**
 
-- 没有在浏览器里实际运行过界面，改版前和改版后都没有（按要求不跑冒烟 / 回归）。
+- 没有在浏览器里实际运行过界面，改版前和改版后都没有（按要求不跑冒烟 / 回归）。分组后的公开音色库、恢复上次音色、emoji 图标在浏览器标签页里的实际观感，都需要你打开看一眼。
 - 没有发起过任何带真实密钥的合成请求。
 
 因此下面这些点属于「按文档实现、尚未实测」，联调时请优先关注：
@@ -298,6 +323,10 @@ Worker → Settings → Domains & Routes → 添加自定义域（域名需已�
 
 | 现象 | 原因与处理 |
 |---|---|
+| 升级后一打开就是 Fish，或者「默认引擎」自己变了 | 这次的改动：默认引擎从 MiMo 换成了 Fish，旧设置升级时一律回到新默认值。想用 MiMo，到设置页把默认引擎改回去，或者只在创作台里临时切 |
+| 打开创作台提示「请先选择音色」 | Fish 没有内置的默认音色。挑一个音色生成一次，以后这个引擎就会记住它 |
+| 公开音色库里「其他语言」很少 | 正常：那一组是不带语言条件取回来再筛的，一页里大约一半属于前三组。多点几次「加载更多其他音色」 |
+| 浏览器标签页还是旧图标 | 浏览器缓存。硬刷新（Ctrl+F5），还不行就关掉标签页重开；再不行按第 2 节「换网站图标」把 `?v=` 加一 |
 | 打开页面提示「需要访问码」 | Worker 设置了 `ACCESS_CODE`。向站主索取，或在控制台删掉这个 Secret |
 | 提示「引擎尚未配置密钥」 | 对应的 `*_API_KEY` 没有配置。本地检查 `.dev.vars`，线上检查控制台的 Secrets |
 | Fish 请求 402 | 该模型没有额度。新账户先用免费模型 `s3-pro-free`，或去 Fish 充值 |

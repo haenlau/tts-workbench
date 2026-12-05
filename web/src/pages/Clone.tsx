@@ -394,11 +394,11 @@ function SavedPanel({ saved, onReset }: { saved: SavedVoice; onReset: () => void
           现在就可以去创作台用这个音色合成。第一次在 Fish 上使用时会自动创建模型，也可以在这里先建好。
         </p>
         <div className="flex flex-wrap gap-2">
-          <Button variant="primary" icon={<ArrowRight className="size-4" aria-hidden />} onClick={() => navigate('studio', { provider: 'mimo', kind: 'sample', id: saved.voice.id })}>
-            用 MiMo 合成
-          </Button>
-          <Button icon={<ArrowRight className="size-4" aria-hidden />} onClick={() => navigate('studio', { provider: 'fish', kind: 'sample', id: saved.voice.id })}>
+          <Button variant="primary" icon={<ArrowRight className="size-4" aria-hidden />} onClick={() => navigate('studio', { provider: 'fish', kind: 'sample', id: saved.voice.id })}>
             用 Fish 合成
+          </Button>
+          <Button icon={<ArrowRight className="size-4" aria-hidden />} onClick={() => navigate('studio', { provider: 'mimo', kind: 'sample', id: saved.voice.id })}>
+            用 MiMo 合成
           </Button>
         </div>
         {fishModelId ? (

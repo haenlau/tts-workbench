@@ -41,21 +41,14 @@ export default function App() {
   );
 }
 
-/** 品牌标记：琥珀到珊瑚渐变方块里的一组声波柱。 */
+/**
+ * 品牌标记：🎧 emoji 垫在深色圆角底板上。和浏览器标签页、手机主屏幕上的图标是同一张图
+ * （public/favicon.svg），版本号要和 index.html 里的保持一致。
+ */
+const BRAND_ICON = '/favicon.svg?v=3';
+
 function BrandMark({ className }: { className?: string }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        'flex shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-accent to-mimo text-white',
-        className,
-      )}
-    >
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
-        <path d="M4 12h.01M8 8v8M12 5v14M16 9v6M20 12h.01" />
-      </svg>
-    </span>
-  );
+  return <img src={BRAND_ICON} alt="" aria-hidden draggable={false} className={cn('shrink-0', className)} />;
 }
 
 /**
@@ -133,7 +126,7 @@ function Shell() {
 function Splash() {
   return (
     <div className="flex min-h-full flex-col items-center justify-center gap-3 p-6">
-      <BrandMark className="size-12" />
+      <BrandMark className="size-14" />
       <p className="text-sm font-semibold text-ink">Air1</p>
       <p className="flex items-center gap-2 text-sm text-muted">
         <Spinner />
@@ -217,7 +210,7 @@ function ApiStatus() {
       : ready === 1
         ? 'API 就绪 · 1/2'
         : 'API 未配置 · 0/2';
-  const missing = [mimo ? null : 'MiMo 未配置密钥', fish ? null : 'Fish Audio 未配置密钥']
+  const missing = [fish ? null : 'Fish Audio 未配置密钥', mimo ? null : 'MiMo 未配置密钥']
     .filter((item) => item !== null)
     .join('；');
 
@@ -233,7 +226,7 @@ function ApiStatus() {
         />
         {summary}
       </span>
-      <span className="text-[11px] text-faint">MiMo · Fish</span>
+      <span className="text-[11px] text-faint">Fish · MiMo</span>
     </div>
   );
 }

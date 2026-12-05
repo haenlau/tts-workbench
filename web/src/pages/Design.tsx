@@ -195,8 +195,8 @@ export function DesignPanel() {
                 value={provider}
                 onChange={setProvider}
                 options={[
-                  { value: 'mimo', label: 'MiMo' },
                   { value: 'fish', label: 'Fish Audio' },
+                  { value: 'mimo', label: 'MiMo' },
                 ]}
               />
             </Field>

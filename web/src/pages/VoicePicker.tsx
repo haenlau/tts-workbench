@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { Pause, Play, Search } from 'lucide-react';
 import { useEngineConfig } from '../api/config';
 import { playTrack, togglePlay, usePlayer } from '../audio/player';
@@ -10,14 +10,23 @@ import { previewTrackId, useVoicePreview } from '../components/voicePreview';
 import { Button, Input, Segmented, Spinner } from '../components/ui';
 import { cn } from '../lib/cn';
 import { formatCount, formatDuration } from '../lib/format';
-import { useAsyncTask, useDebouncedValue } from '../lib/hooks';
+import { useAsyncTask, useDebouncedValue, type AsyncTaskState } from '../lib/hooks';
 import { navigate } from '../lib/router';
-import { listMyFishModels, searchPublicFishModels, type FishModelPage } from '../providers/fish';
+import {
+  PUBLIC_LANGUAGE_GROUPS,
+  languageLabel,
+  listMyFishModels,
+  publicGroupOf,
+  searchPublicFishModels,
+  type FishModelPage,
+  type PublicLanguageGroup,
+} from '../providers/fish';
 import { MIMO_PRESETS, PROVIDER_NAMES } from '../providers/presets';
 import type { ProviderId, VoiceRef } from '../providers/types';
 import { useVoices } from '../storage/voices';
 
-type Scope = 'all' | 'presets' | 'mine' | 'fish' | 'public';
+// Fish 是优先引擎：分组和筛选范围的顺序都是 我的音色 → Fish 模型 → 公开音色库 → MiMo 预置
+type Scope = 'all' | 'mine' | 'fish' | 'public' | 'presets';
 
 interface Option {
   voice: VoiceRef;
@@ -31,22 +40,42 @@ interface Option {
 }
 
 interface Section {
-  id: Exclude<Scope, 'all'>;
+  /** 属于哪个筛选范围。 */
+  scope: Exclude<Scope, 'all'>;
+  id: string;
   title: string;
   options: Option[];
   /** 已经由接口按关键词筛过，界面上不再筛一遍（接口还会匹配描述和标签）。 */
   serverFiltered?: boolean;
+  /** 这一组的数据来自接口时的读取状态；本地音色和 MiMo 预置没有。 */
+  remote?: { status: AsyncTaskState<unknown>['status']; error: unknown; reload: () => void };
+  /** 这一组为空时的说明。 */
+  emptyText?: string;
 }
 
 const SCOPES: Array<{ value: Scope; label: string }> = [
   { value: 'all', label: '全部' },
-  { value: 'presets', label: 'MiMo 预置' },
   { value: 'mine', label: '我的音色' },
   { value: 'fish', label: 'Fish 模型' },
   { value: 'public', label: '公开音色库' },
+  { value: 'presets', label: 'MiMo 预置' },
 ];
 
-const languagesOf = (list?: string[]): string => (list?.length ? list.join(' / ') : '语言未知');
+/** 弹窗里公开音色库的每种语言最多先列这么多，要翻全部去音色中心。 */
+const PUBLIC_LIMIT = 8;
+
+const languagesOf = (list?: string[]): string => (list?.length ? list.map(languageLabel).join(' / ') : '语言未知');
+
+/** 公开音色库里的一种语言：弹窗打开、或者关键词变了，就读第一页。 */
+function usePublicGroup(group: PublicLanguageGroup, query: string, enabled: boolean) {
+  const task = useAsyncTask<FishModelPage>();
+  const { run } = task;
+  const load = useCallback(() => run(() => searchPublicFishModels(query, 1, group.language ?? undefined)), [run, query, group]);
+  useEffect(() => {
+    if (enabled) void load();
+  }, [enabled, load]);
+  return { task, reload: load };
+}
 
 export function VoicePickerDialog({
   open,
@@ -71,85 +100,96 @@ export function VoicePickerDialog({
   const query = useDebouncedValue(keyword.trim().toLowerCase(), 250);
 
   const myModels = useAsyncTask<FishModelPage>();
-  const publicModels = useAsyncTask<FishModelPage>();
   const { run: loadMine } = myModels;
-  const { run: loadPublic } = publicModels;
-  // 两份 Fish 列表只在对应分组可能露出来的时候才去读接口
+  // Fish 的几份列表只在对应分组可能露出来的时候才去读接口
   const showMine = scope === 'all' || scope === 'fish';
   const showPublic = scope === 'all' || scope === 'public';
+  const [zhGroup, jaGroup, enGroup, otherGroup] = PUBLIC_LANGUAGE_GROUPS;
+  const needPublic = open && fishReady && showPublic;
+  const publicZh = usePublicGroup(zhGroup, query, needPublic);
+  const publicJa = usePublicGroup(jaGroup, query, needPublic);
+  const publicEn = usePublicGroup(enGroup, query, needPublic);
+  const publicOther = usePublicGroup(otherGroup, query, needPublic);
 
   useEffect(() => {
     if (open && fishReady && showMine) void loadMine(() => listMyFishModels(1));
   }, [open, fishReady, showMine, loadMine]);
 
-  useEffect(() => {
-    if (open && fishReady && showPublic) void loadPublic(() => searchPublicFishModels(query, 1));
-  }, [open, fishReady, showPublic, query, loadPublic]);
-
-  const sections = useMemo<Section[]>(
-    () => {
-      const match = (haystack: string) => !query || haystack.toLowerCase().includes(query);
-      return [
-        {
-          id: 'presets',
-          title: 'MiMo 预置音色',
-          options: MIMO_PRESETS.filter((item) => match(`${item.name} ${item.id}`)).map((item) => ({
-            voice: { kind: 'preset' as const, id: item.id, name: item.name },
-            meta: [[item.gender, item.lang === 'zh' ? '中文' : '英文'].filter(Boolean).join(' · ') || '默认音色', '仅 MiMo'],
-            engine: 'mimo' as const,
-          })),
-        },
-        {
-          id: 'mine',
-          title: '我的音色',
-          options: store.voices
-            .filter((item) => match(`${item.name} ${item.description}`))
-            .map((item) => ({
-              voice: { kind: item.kind, id: item.id, name: item.name, fishModelId: item.fishModelId },
-              meta: [
-                item.kind === 'sample' ? '克隆音色' : '设计音色',
-                item.durationMs > 0 ? formatDuration(item.durationMs) : '',
-                '两家引擎通用',
-              ].filter(Boolean),
-              engine: null,
-            })),
-        },
-        {
-          id: 'fish',
-          title: '我的 Fish 模型',
-          options: (myModels.data?.items ?? []).map((item) => ({
-            voice: { kind: 'fish-model' as const, id: item._id, name: item.title },
-            meta: [languagesOf(item.languages), item.visibility === 'public' ? '公开' : '私有'],
-            engine: 'fish' as const,
-            disabled: item.state === 'trained' ? undefined : `模型状态：${item.state}`,
-          })),
-        },
-        {
-          id: 'public',
-          title: 'Fish 公开音色库',
-          serverFiltered: true,
-          options: (publicModels.data?.items ?? []).map((item) => ({
-            voice: { kind: 'fish-model' as const, id: item._id, name: item.title },
-            meta: [
-              languagesOf(item.languages),
-              item.author?.nickname ?? '',
-              typeof item.task_count === 'number' ? `使用 ${formatCount(item.task_count)} 次` : '',
-            ].filter(Boolean),
-            engine: 'fish' as const,
-            sampleUrl: item.samples?.[0]?.audio,
-            disabled: item.state === 'trained' ? undefined : `模型状态：${item.state}`,
-          })),
-        },
-      ];
-    },
-    [query, store.voices, myModels.data, publicModels.data],
-  );
-
-  const visible = sections.filter((section) => scope === 'all' || scope === section.id);
-
   /** 试听 ID 和播放器里的轨道 ID 保持一致，这样正在发声的那一个能显示成暂停键。 */
   const trackIdOf = (option: Option): string =>
     option.sampleUrl ? `fish-sample:${option.voice.id}` : previewTrackId(option.voice);
+
+  const publicSection = (group: PublicLanguageGroup, loaded: { task: AsyncTaskState<FishModelPage>; reload: () => void }): Section => ({
+    scope: 'public',
+    id: `public-${group.id}`,
+    title: `公开音色库 · ${group.label}`,
+    serverFiltered: true,
+    remote: { status: loaded.task.status, error: loaded.task.error, reload: () => void loaded.reload() },
+    emptyText: `没有${group.label}音色匹配这个关键词，去音色中心可以翻全部。`,
+    options: (loaded.task.data?.items ?? [])
+      // “其他语言”的查询不带语言条件，返回里混着前三组的音色，按归属筛掉
+      .filter((item) => group.language !== null || publicGroupOf(item) === 'other')
+      .slice(0, PUBLIC_LIMIT)
+      .map((item) => ({
+        voice: { kind: 'fish-model' as const, id: item._id, name: item.title },
+        meta: [
+          languagesOf(item.languages),
+          item.author?.nickname ?? '',
+          typeof item.task_count === 'number' ? `使用 ${formatCount(item.task_count)} 次` : '',
+        ].filter(Boolean),
+        engine: 'fish' as const,
+        sampleUrl: item.samples?.[0]?.audio,
+        disabled: item.state === 'trained' ? undefined : `模型状态：${item.state}`,
+      })),
+  });
+
+  const sections: Section[] = [
+    {
+      scope: 'mine',
+      id: 'mine',
+      title: '我的音色',
+      options: store.voices
+        .filter((item) => !query || `${item.name} ${item.description}`.toLowerCase().includes(query))
+        .map((item) => ({
+          voice: { kind: item.kind, id: item.id, name: item.name, fishModelId: item.fishModelId },
+          meta: [
+            item.kind === 'sample' ? '克隆音色' : '设计音色',
+            item.durationMs > 0 ? formatDuration(item.durationMs) : '',
+            '两家引擎通用',
+          ].filter(Boolean),
+          engine: null,
+        })),
+    },
+    {
+      scope: 'fish',
+      id: 'fish',
+      title: '我的 Fish 模型',
+      options: (myModels.data?.items ?? []).map((item) => ({
+        voice: { kind: 'fish-model' as const, id: item._id, name: item.title },
+        meta: [languagesOf(item.languages), item.visibility === 'public' ? '公开' : '私有'],
+        engine: 'fish' as const,
+        disabled: item.state === 'trained' ? undefined : `模型状态：${item.state}`,
+      })),
+      remote: { status: myModels.status, error: myModels.error, reload: () => void loadMine(() => listMyFishModels(1)) },
+      emptyText: '还没有 Fish 模型。用“我的音色”在 Fish 上合成时会自动创建。',
+    },
+    publicSection(zhGroup, publicZh),
+    publicSection(jaGroup, publicJa),
+    publicSection(enGroup, publicEn),
+    publicSection(otherGroup, publicOther),
+    {
+      scope: 'presets',
+      id: 'presets',
+      title: 'MiMo 预置音色',
+      options: MIMO_PRESETS.filter((item) => !query || `${item.name} ${item.id}`.toLowerCase().includes(query)).map((item) => ({
+        voice: { kind: 'preset' as const, id: item.id, name: item.name },
+        meta: [[item.gender, item.lang === 'zh' ? '中文' : '英文'].filter(Boolean).join(' · ') || '默认音色', '仅 MiMo'],
+        engine: 'mimo' as const,
+      })),
+    },
+  ];
+
+  const visible = sections.filter((section) => scope === 'all' || section.scope === scope);
 
   const audition = (option: Option) => {
     if (option.sampleUrl) {
@@ -191,6 +231,11 @@ export function VoicePickerDialog({
     navigate('voices', { tab });
   };
 
+  const goToLibrary = () => {
+    onClose();
+    navigate('voices', { tab: 'discover', sub: 'public' });
+  };
+
   return (
     <Dialog
       open={open}
@@ -224,17 +269,7 @@ export function VoicePickerDialog({
 
         <div className="max-h-[52vh] space-y-4 overflow-y-auto pr-1">
           {visible.map((section) => {
-            // Fish 的两组列表来自接口，状态跟本地音色不同，单独处理
-            const remote = section.id === 'fish' ? myModels : section.id === 'public' ? publicModels : null;
-            const reload = () => {
-              if (section.id === 'fish') void loadMine(() => listMyFishModels(1));
-              if (section.id === 'public') void loadPublic(() => searchPublicFishModels(query, 1));
-            };
-            const emptyText =
-              section.id === 'fish'
-                ? '还没有 Fish 模型。用“我的音色”在 Fish 上合成时会自动创建。'
-                : '公开音色库里没有匹配的音色，换个关键词试试。';
-
+            const remote = section.remote ?? null;
             return (
               <section key={section.id} className="space-y-1">
                 <h3 className="px-2.5 text-xs font-semibold tracking-wide text-faint">{section.title}</h3>
@@ -248,9 +283,9 @@ export function VoicePickerDialog({
                     正在读取…
                   </p>
                 )}
-                {remote && fishReady && remote.status === 'error' && <ErrorBar error={remote.error} onRetry={reload} />}
+                {remote && fishReady && remote.status === 'error' && <ErrorBar error={remote.error} onRetry={remote.reload} />}
                 {remote && fishReady && remote.status === 'done' && section.options.length === 0 && (
-                  <p className="px-2.5 text-xs leading-relaxed text-faint">{emptyText}</p>
+                  <p className="px-2.5 text-xs leading-relaxed text-faint">{section.emptyText}</p>
                 )}
 
                 {section.id === 'mine' && !store.loaded && !store.error && (
@@ -297,6 +332,14 @@ export function VoicePickerDialog({
               </section>
             );
           })}
+
+          {showPublic && (
+            <div className="flex justify-center pt-1">
+              <Button size="sm" variant="ghost" onClick={goToLibrary}>
+                公开音色库还有更多，去音色中心按语言翻看 →
+              </Button>
+            </div>
+          )}
         </div>
 
         {preview.error !== null && preview.loadingId === null && <ErrorBar error={preview.error} />}

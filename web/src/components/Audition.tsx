@@ -73,7 +73,7 @@ export function Audition({ voice }: { voice: VoiceRef }) {
   return (
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-center gap-2">
-        {(['mimo', 'fish'] as const).map((provider) => {
+        {(['fish', 'mimo'] as const).map((provider) => {
           const label = provider === 'mimo' ? 'MiMo' : 'Fish';
           const configured = Boolean(config?.providers?.[provider]?.configured);
           const active = currentId === auditionTrackId(provider, voice);
