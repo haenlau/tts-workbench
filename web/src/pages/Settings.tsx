@@ -20,7 +20,7 @@ import { clearHistory, useHistory } from '../storage/history';
 import { updateSettings, useSettings } from '../storage/settings';
 import { clearVoices, useVoices } from '../storage/voices';
 
-const APP_VERSION = '1.0.0';
+const APP_VERSION = '2.0.0';
 
 interface ConfirmState {
   title: string;
@@ -32,6 +32,11 @@ interface ConfirmState {
 export function SettingsPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-5">
+      <header>
+        <h2 className="text-base font-semibold text-ink">设置</h2>
+        <p className="mt-1 text-sm text-faint">引擎、访问码、默认参数和本地数据。密钥只在服务端，这里能改的都是这台浏览器自己的偏好。</p>
+      </header>
+
       <Section
         title="引擎"
         description="两家的密钥保存在 Cloudflare Worker 的环境变量里，浏览器接触不到。这里只能查看配置状态并测试连通性。"
@@ -44,7 +49,7 @@ export function SettingsPage() {
 
       <AccessSection />
 
-      <Section title="默认参数" description="新打开工作台时的初始选项，随时可以在页面里临时修改。">
+      <Section title="默认参数" description="新打开创作台时的初始选项，随时可以在页面里临时修改。">
         <DefaultsSection />
       </Section>
 
@@ -54,14 +59,14 @@ export function SettingsPage() {
 
       <Section
         title="本地数据"
-        description="音色、历史记录和它们的音频都保存在这台浏览器的 IndexedDB 里，不会上传到任何服务器。清除浏览器数据会一并丢失，建议定期导出备份。"
+        description="音色、音频库和它们的音频都保存在这台浏览器的 IndexedDB 里，不会上传到任何服务器。清除浏览器数据会一并丢失，建议定期导出备份。"
       >
         <StorageSection />
       </Section>
 
       <Section title="关于">
         <div className="space-y-1.5 text-xs leading-relaxed text-muted">
-          <p>TTS 工作台 v{APP_VERSION} · 同时接入小米 MiMo 与 Fish Audio，部署在 Cloudflare Workers。</p>
+          <p>Air1 v{APP_VERSION} · 同时接入小米 MiMo 与 Fish Audio，部署在 Cloudflare Workers。</p>
           <p>
             引擎文档：
             <a
@@ -328,8 +333,8 @@ function DefaultsSection() {
       <Toggle
         checked={settings.autoSaveHistory}
         onChange={(value) => updateSettings({ autoSaveHistory: value })}
-        label="生成成功后自动保存到历史"
-        description="历史记录连同音频保存在这台浏览器里；关掉后，生成的音频只在当前页面可以下载。"
+        label="生成成功后自动保存到音频库"
+        description="音频连同参数保存在这台浏览器里；关掉后，生成的音频只在当前页面可以下载。"
       />
     </div>
   );
@@ -400,7 +405,7 @@ function StorageSection() {
   const exportAll = () =>
     run(async () => {
       const archive = await exportBackup();
-      downloadBlob(archive, `tts-workbench-backup-${fileStamp()}.zip`);
+      downloadBlob(archive, `air1-backup-${fileStamp()}.zip`);
       toast.success('备份已导出。');
     });
 
@@ -413,7 +418,7 @@ function StorageSection() {
     if (!file) return;
     void run(async () => {
       const summary = await importBackup(file, importMode.current);
-      toast.success(`导入完成：${summary.voices} 个音色，${summary.history} 条历史记录。`);
+      toast.success(`导入完成：${summary.voices} 个音色，${summary.history} 条音频。`);
     });
   };
 
@@ -421,9 +426,9 @@ function StorageSection() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2.5 rounded-xl border border-line bg-surface-2 px-4 py-3 text-sm">
         <Database className="size-4 text-faint" aria-hidden />
-        <span className="text-ink">
-          {voices.voices.length} 个音色 · {history.entries.length} 条历史
-        </span>
+          <span className="text-ink">
+            {voices.voices.length} 个音色 · {history.entries.length} 条音频
+          </span>
         {usage && <span className="text-xs text-faint">本站数据占用 {formatBytes(usage.usageBytes)}</span>}
       </div>
 
@@ -469,17 +474,17 @@ function StorageSection() {
           disabled={working || history.entries.length === 0}
           onClick={() =>
             setConfirm({
-              title: '清空历史记录',
-              message: `将删除全部 ${history.entries.length} 条记录及其音频，无法恢复。音色库不受影响。`,
+              title: '清空音频库',
+              message: `将删除全部 ${history.entries.length} 条记录及其音频，无法恢复。音色不受影响。`,
               confirmLabel: '全部清空',
               action: async () => {
                 await clearHistory();
-                toast.success('历史记录已清空。');
+                toast.success('音频库已清空。');
               },
             })
           }
         >
-          清空历史记录
+          清空音频库
         </Button>
         <Button
           variant="danger"

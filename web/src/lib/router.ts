@@ -1,15 +1,16 @@
 import { useSyncExternalStore } from 'react';
 
 export const PAGES = [
-  { id: 'studio', label: '合成工作台' },
-  { id: 'voices', label: '音色库' },
-  { id: 'clone', label: '音色克隆' },
-  { id: 'design', label: '音色设计' },
-  { id: 'history', label: '历史记录' },
+  { id: 'studio', label: '创作台' },
+  { id: 'voices', label: '音色中心' },
+  { id: 'history', label: '音频库' },
   { id: 'settings', label: '设置' },
 ] as const;
 
 export type PageId = (typeof PAGES)[number]['id'];
+
+/** 改版前的页面地址（音色克隆、音色设计各自是独立页面），仍然要能打开，现在都归到音色中心的分页里。 */
+const LEGACY_PAGES: Record<string, PageId> = { clone: 'voices', design: 'voices' };
 
 export interface Route {
   page: PageId;
@@ -19,8 +20,12 @@ export interface Route {
 function parse(hash: string): Route {
   const raw = hash.replace(/^#\/?/, '');
   const [path, query = ''] = raw.split('?');
-  const page = PAGES.find((item) => item.id === path)?.id ?? 'studio';
-  return { page, params: new URLSearchParams(query) };
+  const params = new URLSearchParams(query);
+  const known = PAGES.find((item) => item.id === path)?.id;
+  const legacy = LEGACY_PAGES[path];
+  if (!known && legacy) params.set('tab', path);
+  const page = known ?? legacy ?? 'studio';
+  return { page, params };
 }
 
 // useSyncExternalStore 要求 hash 没变时返回同一个对象，所以按 hash 缓存解析结果

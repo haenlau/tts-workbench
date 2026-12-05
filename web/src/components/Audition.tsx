@@ -1,52 +1,18 @@
-import { useCallback, useRef, useState } from 'react';
-import { Play } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Pause, Play } from 'lucide-react';
 import { useEngineConfig } from '../api/config';
-import { AudioPlayer } from './AudioPlayer';
-import { ErrorBar } from './ErrorBar';
-import { PROVIDER_LABELS, ProviderBadge } from './ProviderBadge';
-import { Button, Input, Spinner } from './ui';
+import { analyzeBlob } from '../audio/decode';
+import { audioFilename } from '../audio/download';
+import { playTrack, togglePlay, usePlayer, type Playable } from '../audio/player';
 import { isAbortError } from '../lib/format';
-import { getProvider, voiceCompatibility } from '../providers';
-import { FISH_SAMPLE_TEXT } from '../providers/presets';
+import { getProvider } from '../providers';
+import { FISH_SAMPLE_TEXT, PROVIDER_NAMES } from '../providers/presets';
 import type { ProviderId, VoiceRef } from '../providers/types';
 import { useSettings } from '../storage/settings';
+import { ErrorBar } from './ErrorBar';
+import { Button, Input, Spinner } from './ui';
 
-/**
- * “点一下试听”的通用状态：同一时刻只加载一条，后点的会取消先点的；
- * 加载结果留在内存里，切换卡片时不必重新请求。
- */
-export function useSamplePlayer<K extends string>() {
-  const [loadingKey, setLoadingKey] = useState<K | null>(null);
-  const [current, setCurrent] = useState<{ key: K; src: Blob | string } | null>(null);
-  const [error, setError] = useState<unknown>(null);
-  const abortRef = useRef<AbortController | null>(null);
-
-  const show = useCallback((key: K, src: Blob | string) => {
-    setCurrent({ key, src });
-  }, []);
-
-  const load = useCallback(async (key: K, loader: (signal: AbortSignal) => Promise<Blob>) => {
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setLoadingKey(key);
-    setError(null);
-    try {
-      const blob = await loader(controller.signal);
-      controller.signal.throwIfAborted();
-      setCurrent({ key, src: blob });
-    } catch (err) {
-      if (!isAbortError(err)) setError(err);
-    } finally {
-      if (abortRef.current === controller) {
-        abortRef.current = null;
-        setLoadingKey(null);
-      }
-    }
-  }, []);
-
-  return { loadingKey, current, error, load, show };
-}
+const auditionTrackId = (provider: ProviderId, voice: VoiceRef): string => `audition:${provider}:${voice.id}`;
 
 /**
  * 用一段试听文本检验某个音色在两家引擎上的实际效果。
@@ -55,18 +21,24 @@ export function useSamplePlayer<K extends string>() {
 export function Audition({ voice }: { voice: VoiceRef }) {
   const settings = useSettings();
   const config = useEngineConfig().config;
+  const { currentId, playing } = usePlayer();
   const [text, setText] = useState(FISH_SAMPLE_TEXT);
   const [busyProvider, setBusyProvider] = useState<ProviderId | null>(null);
-  const [result, setResult] = useState<{ provider: ProviderId; blob: Blob } | null>(null);
-  const [error, setError] = useState<unknown>(null);
+  const [failure, setFailure] = useState<{ provider: ProviderId; cause: unknown } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const play = async (provider: ProviderId) => {
+    // 这一段试听已经在播放器里：只在播放 / 暂停之间切换，不重新合成
+    if (currentId === auditionTrackId(provider, voice)) {
+      togglePlay();
+      return;
+    }
+
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     setBusyProvider(provider);
-    setError(null);
+    setFailure(null);
     try {
       const outcome = await getProvider(provider).synthesize(voice, text.trim() || FISH_SAMPLE_TEXT, {
         format: 'mp3',
@@ -74,9 +46,22 @@ export function Audition({ voice }: { voice: VoiceRef }) {
         signal: controller.signal,
       });
       controller.signal.throwIfAborted();
-      setResult({ provider, blob: outcome.audio });
+      const analysis = await analyzeBlob(outcome.audio);
+      const track: Playable = {
+        id: auditionTrackId(provider, voice),
+        title: voice.name,
+        subtitle: `${PROVIDER_NAMES[provider]} · 克隆效果试听`,
+        provider,
+        blob: outcome.audio,
+        format: outcome.format,
+        filename: audioFilename(voice.name, outcome.format, outcome.mime),
+        durationMs: analysis?.durationMs,
+        peaks: analysis?.peaks,
+      };
+      controller.signal.throwIfAborted();
+      playTrack(track);
     } catch (err) {
-      if (!isAbortError(err)) setError(err);
+      if (!isAbortError(err)) setFailure({ provider, cause: err });
     } finally {
       if (abortRef.current === controller) {
         abortRef.current = null;
@@ -89,20 +74,27 @@ export function Audition({ voice }: { voice: VoiceRef }) {
     <div className="space-y-2.5">
       <div className="flex flex-wrap items-center gap-2">
         {(['mimo', 'fish'] as const).map((provider) => {
-          const compatibility = voiceCompatibility(voice, provider);
+          const label = provider === 'mimo' ? 'MiMo' : 'Fish';
           const configured = Boolean(config?.providers?.[provider]?.configured);
+          const active = currentId === auditionTrackId(provider, voice);
           return (
             <Button
               key={provider}
               size="sm"
-              variant={result?.provider === provider ? 'primary' : 'secondary'}
-              icon={busyProvider === provider ? undefined : <Play className="size-3.5" aria-hidden />}
+              variant={active ? 'primary' : 'secondary'}
+              icon={
+                active && playing ? (
+                  <Pause className="size-3.5 fill-current" aria-hidden />
+                ) : (
+                  <Play className="size-3.5" aria-hidden />
+                )
+              }
               loading={busyProvider === provider}
-              disabled={!compatibility.ok || !configured || (busyProvider !== null && busyProvider !== provider)}
-              title={!compatibility.ok ? compatibility.reason : !configured ? `${PROVIDER_LABELS[provider]} 尚未配置密钥` : undefined}
+              disabled={!configured || (busyProvider !== null && busyProvider !== provider)}
+              title={!configured ? `${PROVIDER_NAMES[provider]} 尚未配置密钥` : undefined}
               onClick={() => void play(provider)}
             >
-              用 {provider === 'mimo' ? 'MiMo' : 'Fish'} 试听
+              {active && playing ? `暂停 ${label} 试听` : `用 ${label} 试听`}
             </Button>
           );
         })}
@@ -118,16 +110,8 @@ export function Audition({ voice }: { voice: VoiceRef }) {
 
       <Input value={text} onChange={(event) => setText(event.target.value)} placeholder="试听文本" aria-label="试听文本" />
 
-      {!busyProvider && error !== null && <ErrorBar error={error} />}
-
-      {!busyProvider && result && (
-        <div>
-          <p className="mb-1.5 flex items-center gap-1.5 text-xs text-faint">
-            <ProviderBadge provider={result.provider} />
-            的合成效果
-          </p>
-          <AudioPlayer src={result.blob} />
-        </div>
+      {busyProvider === null && failure && (
+        <ErrorBar error={failure.cause} onRetry={() => void play(failure.provider)} />
       )}
     </div>
   );

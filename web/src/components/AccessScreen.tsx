@@ -31,9 +31,9 @@ export function AccessScreen({
         <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-accent-soft text-accent">
           <KeyRound className="size-6" aria-hidden />
         </div>
-        <h1 className="mt-4 text-center text-lg font-semibold text-ink">需要访问码</h1>
+        <h1 className="mt-4 text-center text-lg font-semibold text-ink">Air1 · 需要访问码</h1>
         <p className="mt-1.5 text-center text-sm leading-relaxed text-muted">
-          这个工作台使用站主内置的引擎密钥，请输入访问码后继续。
+          这个声音工作台使用站主内置的引擎密钥，请输入访问码后继续。
         </p>
 
         <div className="relative mt-5">

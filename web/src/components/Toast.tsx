@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CircleAlert, CircleCheck, Info, X } from 'lucide-react';
+import { usePlayer } from '../audio/player';
 import { cn } from '../lib/cn';
 
 type ToastTone = 'info' | 'success' | 'error';
@@ -30,6 +31,8 @@ const TOAST_DURATION: Record<ToastTone, number> = { info: 3500, success: 3500, e
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
   const nextId = useRef(1);
+  // 底部播放器出现后，提示要抬到它上面，否则会盖住音量和导出
+  const docked = usePlayer().currentId !== null;
 
   const dismiss = useCallback((id: number) => {
     setItems((previous) => previous.filter((item) => item.id !== id));
@@ -58,7 +61,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastContext.Provider value={api}>
       {children}
       <div
-        className="pointer-events-none fixed right-4 bottom-4 z-[60] flex w-full max-w-sm flex-col gap-2"
+        className={cn(
+          'pointer-events-none fixed right-4 z-[60] flex w-full max-w-sm flex-col gap-2',
+          docked ? 'bottom-[88px]' : 'bottom-4',
+        )}
         aria-live="polite"
       >
         {items.map((item) => {

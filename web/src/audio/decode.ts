@@ -92,3 +92,41 @@ export function extractPeaks(buffer: AudioBuffer, buckets: number): number[] {
   const max = Math.max(...peaks, 0.01);
   return peaks.map((peak) => peak / max);
 }
+
+export interface AudioAnalysis {
+  durationMs: number;
+  /** 归一化到 0–1 的波形峰值，固定 PEAK_BUCKETS 个；需要更少时用 resamplePeaks 合并。 */
+  peaks: number[];
+}
+
+const PEAK_BUCKETS = 160;
+
+// 只缓存“时长 + 波形”这个小结果，不缓存解码后的 AudioBuffer：长音频解码后体积是文件的十倍以上
+const analysisCache = new WeakMap<Blob, Promise<AudioAnalysis | null>>();
+
+/** 解码一段本地音频，取时长和波形。浏览器解不了的格式（例如 PCM）返回 null。同一个 Blob 只解码一次。 */
+export function analyzeBlob(blob: Blob): Promise<AudioAnalysis | null> {
+  let task = analysisCache.get(blob);
+  if (!task) {
+    task = decodeAudio(blob)
+      .then((buffer) => ({ durationMs: Math.round(buffer.duration * 1000), peaks: extractPeaks(buffer, PEAK_BUCKETS) }))
+      .catch(() => null);
+    analysisCache.set(blob, task);
+  }
+  return task;
+}
+
+/** 把波形合并成更少的柱子，每根新柱取原区间的最大值。 */
+export function resamplePeaks(peaks: number[], buckets: number): number[] {
+  if (peaks.length <= buckets) return peaks;
+  const ratio = peaks.length / buckets;
+  const result: number[] = [];
+  for (let index = 0; index < buckets; index += 1) {
+    const start = Math.floor(index * ratio);
+    const end = Math.max(start + 1, Math.floor((index + 1) * ratio));
+    let peak = 0;
+    for (let cursor = start; cursor < end; cursor += 1) peak = Math.max(peak, peaks[cursor]);
+    result.push(peak);
+  }
+  return result;
+}

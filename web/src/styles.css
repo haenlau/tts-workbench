@@ -3,66 +3,84 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * 明暗两套语义色。组件只使用语义名（bg-surface / text-muted / border-line …），
- * 切换主题只是给 <html> 加或去掉 .dark，所有取色点随之变化。
+ * Warm Obsidian。深色是这套界面的本色：区域之间靠几档很接近的炭黑来区分，而不是靠边框。
+ * 强调色只有三个，而且都只用在很小的面积上——暖琥珀（声波 / 选中）、MiMo 珊瑚、Fish 冰蓝；
+ * 主按钮是象牙白。浅色是同一套语义名的暖白映射。
+ * 组件只使用语义名，切换主题只是给 <html> 加或去掉 .dark，所有取色点随之变化。
  */
 :root {
   color-scheme: light;
-  --bg: #f5f5f8;
+  --bg: #f7f7f5;
+  --sidebar: #f0f0ed;
   --surface: #ffffff;
-  --surface-2: #f1f1f5;
-  --line: #e3e3ea;
-  --ink: #17171c;
-  --muted: #5f5f6b;
-  --faint: #9b9ba7;
-  --accent: #6d5ef5;
-  --accent-strong: #5a4ae8;
-  --accent-soft: #ece9fe;
+  --surface-2: #f3f3f0;
+  --surface-3: #e8e8e3;
+  --line: rgba(15, 23, 42, 0.08);
+  --line-strong: rgba(15, 23, 42, 0.16);
+  --wave-idle: rgba(17, 19, 24, 0.22);
+  --ink: #111318;
+  --muted: #585d6b;
+  --faint: #8b909e;
+  --accent: #d97706;
+  --accent-strong: #b45309;
+  --accent-soft: rgba(217, 119, 6, 0.12);
   --on-accent: #ffffff;
-  --danger: #d92d20;
-  --danger-soft: #feecea;
-  --success: #12805c;
-  --success-soft: #e2f5ed;
-  --warning: #b54708;
-  --warning-soft: #fdf1e3;
-  --mimo: #ea580c;
-  --mimo-soft: #fff0e6;
+  --cta: #111318;
+  --on-cta: #ffffff;
+  --danger: #dc2626;
+  --danger-soft: #fef2f2;
+  --success: #059669;
+  --success-soft: #ecfdf5;
+  --warning: #b45309;
+  --warning-soft: #fffbeb;
+  --mimo: #e11d48;
+  --mimo-soft: rgba(225, 29, 72, 0.1);
   --fish: #0284c7;
-  --fish-soft: #e2f2fc;
+  --fish-soft: rgba(2, 132, 199, 0.1);
 }
 
 .dark {
   color-scheme: dark;
-  --bg: #0b0b0f;
-  --surface: #14141a;
-  --surface-2: #1c1c24;
-  --line: #272731;
-  --ink: #ececf1;
-  --muted: #a3a3af;
-  --faint: #74747f;
-  --accent: #8f83ff;
-  --accent-strong: #a89eff;
-  --accent-soft: #26224e;
-  --on-accent: #0d0d14;
-  --danger: #f97066;
-  --danger-soft: #3a1d1c;
-  --success: #3dd68c;
-  --success-soft: #12301f;
-  --warning: #f7b955;
-  --warning-soft: #3a2a12;
-  --mimo: #ff8a3d;
-  --mimo-soft: #3a2110;
+  --bg: #0c0d10;
+  --sidebar: #101116;
+  --surface: #121319;
+  --surface-2: #181a22;
+  --surface-3: #20232e;
+  --line: rgba(255, 255, 255, 0.07);
+  --line-strong: rgba(255, 255, 255, 0.14);
+  --wave-idle: rgba(244, 245, 247, 0.2);
+  --ink: #f4f5f7;
+  --muted: #a3a8b6;
+  --faint: #6f7483;
+  --accent: #f59e0b;
+  --accent-strong: #fbbf24;
+  --accent-soft: rgba(245, 158, 11, 0.13);
+  --on-accent: #0c0d10;
+  --cta: #f4f5f7;
+  --on-cta: #0c0d10;
+  --danger: #f87171;
+  --danger-soft: rgba(248, 113, 113, 0.12);
+  --success: #34d399;
+  --success-soft: rgba(52, 211, 153, 0.12);
+  --warning: #fbbf24;
+  --warning-soft: rgba(251, 191, 36, 0.12);
+  --mimo: #fb7185;
+  --mimo-soft: rgba(251, 113, 133, 0.13);
   --fish: #38bdf8;
-  --fish-soft: #0f2a3a;
+  --fish-soft: rgba(56, 189, 248, 0.13);
 }
 
 @theme inline {
   --font-sans: "Inter", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system,
     "Segoe UI", sans-serif;
   --color-bg: var(--bg);
+  --color-sidebar: var(--sidebar);
   --color-surface: var(--surface);
   --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
   --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-wave-idle: var(--wave-idle);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-faint: var(--faint);
@@ -70,6 +88,8 @@
   --color-accent-strong: var(--accent-strong);
   --color-accent-soft: var(--accent-soft);
   --color-on-accent: var(--on-accent);
+  --color-cta: var(--cta);
+  --color-on-cta: var(--on-cta);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
   --color-success: var(--success);
@@ -130,10 +150,15 @@
   }
 
   body {
+    margin: 0;
     background: var(--bg);
     color: var(--ink);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+  }
+
+  ::selection {
+    background: var(--accent-soft);
   }
 
   button:not(:disabled),
@@ -141,17 +166,79 @@
     cursor: pointer;
   }
 
+  /* 滑块：细轨道 + 实心圆钮；带 range-fill 的滑块在值以下是一段琥珀到珊瑚的渐变 */
   input[type="range"] {
-    accent-color: var(--accent);
+    -webkit-appearance: none;
+    appearance: none;
+    height: 16px;
+    background: transparent;
+    cursor: pointer;
+  }
+
+  input[type="range"]::-webkit-slider-runnable-track {
+    height: 4px;
+    border-radius: 999px;
+    background: var(--line-strong);
+  }
+
+  input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 14px;
+    height: 14px;
+    margin-top: -5px;
+    border-radius: 50%;
+    background: var(--ink);
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+  }
+
+  input[type="range"].range-fill::-webkit-slider-runnable-track {
+    background:
+      linear-gradient(90deg, var(--accent), var(--mimo)) 0 0 / var(--fill, 0%) 100% no-repeat, var(--line-strong);
+  }
+
+  input[type="range"]::-moz-range-track {
+    height: 4px;
+    border-radius: 999px;
+    background: var(--line-strong);
+  }
+
+  input[type="range"]::-moz-range-thumb {
+    width: 14px;
+    height: 14px;
+    border: 0;
+    border-radius: 50%;
+    background: var(--ink);
+  }
+
+  input[type="range"].range-fill::-moz-range-track {
+    background:
+      linear-gradient(90deg, var(--accent), var(--mimo)) 0 0 / var(--fill, 0%) 100% no-repeat, var(--line-strong);
+  }
+
+  input[type="range"]:focus-visible {
+    outline: none;
+  }
+
+  input[type="range"]:focus-visible::-webkit-slider-thumb {
+    box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 5px var(--accent);
+  }
+
+  input[type="range"]:focus-visible::-moz-range-thumb {
+    box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 5px var(--accent);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--line-strong) transparent;
   }
 
   ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
+    width: 8px;
+    height: 8px;
   }
 
   ::-webkit-scrollbar-thumb {
-    background: var(--line);
+    background: var(--line-strong);
     background-clip: content-box;
     border: 2px solid transparent;
     border-radius: 999px;

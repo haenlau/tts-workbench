@@ -104,6 +104,16 @@ export async function removeHistory(id: string): Promise<void> {
   setState({ ...state, entries: state.entries.filter((item) => item.id !== id) });
 }
 
+/** 修改一条记录的元数据（例如星标）；音频不受影响。 */
+export async function patchHistory(id: string, changes: Partial<Omit<HistoryEntry, 'id'>>): Promise<void> {
+  const db = await getDb();
+  const current = await db.get('history', id);
+  if (!current) throw new Error(`记录不存在：${id}`);
+  const next: HistoryEntry = { ...current, ...changes, id };
+  await db.put('history', next);
+  setState({ ...state, entries: state.entries.map((item) => (item.id === id ? next : item)) });
+}
+
 export async function clearHistory(): Promise<void> {
   const db = await getDb();
   const tx = db.transaction(['history', 'historyAudio'], 'readwrite');

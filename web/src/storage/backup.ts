@@ -76,7 +76,7 @@ export async function importBackup(file: Blob, mode: 'replace' | 'merge'): Promi
       else resolve(out);
     });
   });
-  if (!files[MANIFEST]) throw new Error('这不是 tts-workbench 导出的备份文件。');
+  if (!files[MANIFEST]) throw new Error('这不是 Air1（tts-workbench）导出的备份文件。');
 
   const voices = parseList<LocalVoice>(files, VOICES_JSON);
   const entries = parseList<HistoryEntry>(files, HISTORY_JSON);

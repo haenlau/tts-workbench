@@ -26,6 +26,38 @@ export function formatElapsed(ms: number): string {
   return `${(ms / 1000).toFixed(1)} 秒`;
 }
 
+/** 播放器用的等宽时间：00:04。 */
+export function formatClock(ms: number): string {
+  const total = Number.isFinite(ms) && ms > 0 ? Math.floor(ms / 1000) : 0;
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  return hours > 0 ? `${hours}:${pad2(minutes)}:${pad2(seconds)}` : `${pad2(minutes)}:${pad2(seconds)}`;
+}
+
+/*
+ * 朗读时长的粗略估算，只用于“约 12 秒”这样的提示：CJK 字符按每字 250ms，
+ * 其它文字按每个字符 65ms（约 150 词/分钟）。引擎的实际输出会随语速和停顿变化。
+ */
+export function estimateSpeechMs(text: string): number {
+  let cjk = 0;
+  let other = 0;
+  for (const char of text) {
+    if (/\s/.test(char)) continue;
+    if (/[\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]/.test(char)) cjk += 1;
+    else other += 1;
+  }
+  return cjk * 250 + other * 65;
+}
+
+export function formatEstimate(ms: number): string {
+  const total = Math.max(1, Math.round(ms / 1000));
+  if (total < 60) return `约 ${total} 秒`;
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return seconds ? `约 ${minutes} 分 ${pad2(seconds)} 秒` : `约 ${minutes} 分钟`;
+}
+
 export function formatDateTime(ts: number): string {
   const date = new Date(ts);
   return `${date.getFullYear()}-${pad2(date.getMonth() + 1)}-${pad2(date.getDate())} ${pad2(date.getHours())}:${pad2(date.getMinutes())}`;

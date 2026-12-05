@@ -1,5 +1,11 @@
 import type { AudioFormat, Mp3Bitrate, ProviderId, StyleTag } from './types';
 
+/** 界面各处显示的引擎简称。 */
+export const PROVIDER_NAMES: Record<ProviderId, string> = {
+  mimo: 'MiMo',
+  fish: 'Fish Audio',
+};
+
 // ---------------------------------------------------------------- MiMo 预置音色
 
 export interface MimoPreset {
@@ -126,6 +132,32 @@ export const FISH_STYLE_TAGS: StyleTag[] = [
   fishTag('拟声', '清嗓', 'clear throat'),
   fishTag('停顿', '短停顿', 'break'),
   fishTag('停顿', '长停顿', 'long-break'),
+];
+
+// ---------------------------------------------------------------- 风格预设
+
+/** 创作台右侧的风格预设：点一下把整句指令填进风格输入框，可以在上面继续改。 */
+export interface StylePreset {
+  label: string;
+  text: string;
+}
+
+/** MiMo 的风格是给模型的自然语言指令，中文写最顺手。 */
+export const MIMO_STYLE_PRESETS: StylePreset[] = [
+  { label: '温柔叙事', text: '语速适中，语气温暖自然，像老朋友娓娓道来，句尾略带微笑感。' },
+  { label: '新闻播报', text: '吐字清晰沉稳，节奏严谨克制，字正腔圆的新闻播音质感。' },
+  { label: '轻快汇报', text: '语调轻快上扬，充满干劲与热情，适合汇报开场。' },
+  { label: '低语悬疑', text: '压低嗓音，带一丝神秘与悬疑的氛围，停顿略微拉长。' },
+  { label: '自然闲聊', text: '轻松随意的日常口语，自然有生活感，像和朋友聊天。' },
+];
+
+/** Fish 的整体风格会以 [提示] 的形式放在文本开头，文档里的示例都是简短的英文提示。 */
+export const FISH_STYLE_PRESETS: StylePreset[] = [
+  { label: '温柔叙事', text: 'gentle narration, warm and natural' },
+  { label: '新闻播报', text: 'professional news anchor, steady and clear' },
+  { label: '轻快汇报', text: 'upbeat and energetic presentation' },
+  { label: '低语悬疑', text: 'whispering, mysterious and suspenseful' },
+  { label: '自然闲聊', text: 'casual and friendly conversation' },
 ];
 
 // ---------------------------------------------------------------- 音色设计辅助

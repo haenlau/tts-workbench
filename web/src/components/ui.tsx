@@ -1,5 +1,6 @@
 import type {
   ButtonHTMLAttributes,
+  CSSProperties,
   HTMLAttributes,
   InputHTMLAttributes,
   ReactNode,
@@ -23,7 +24,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 }
 
 const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
-  primary: 'bg-accent text-on-accent shadow-sm hover:bg-accent-strong',
+  primary: 'bg-cta text-on-cta hover:opacity-90',
   secondary: 'border border-line bg-surface text-ink hover:bg-surface-2',
   ghost: 'text-muted hover:bg-surface-2 hover:text-ink',
   danger: 'bg-danger-soft text-danger hover:brightness-95',
@@ -91,8 +92,8 @@ export function IconButton({
 // ------------------------------------------------------------------ 表单
 
 export const inputClass = cn(
-  'w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm text-ink transition-colors',
-  'placeholder:text-faint focus:border-accent focus:ring-2 focus:ring-accent/25 focus:outline-none disabled:opacity-50',
+  'w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-ink transition-colors',
+  'placeholder:text-faint focus:border-line-strong focus:ring-2 focus:ring-accent/25 focus:outline-none disabled:opacity-50',
 );
 
 export function Field({
@@ -149,6 +150,9 @@ export function Select({ className, children, ...props }: SelectHTMLAttributes<H
   );
 }
 
+/** range-fill 滑块用 --fill 告诉样式表“填充到哪”，见 styles.css。 */
+type SliderStyle = CSSProperties & { '--fill': string };
+
 export function Slider({
   label,
   value,
@@ -174,11 +178,12 @@ export function Slider({
       </div>
       <input
         type="range"
-        className="w-full"
+        className="range-fill w-full"
         min={min}
         max={max}
         step={step}
         value={value}
+        style={{ '--fill': `${max > min ? ((value - min) / (max - min)) * 100 : 0}%` } as SliderStyle}
         onChange={(event) => onChange(Number(event.target.value))}
       />
     </div>
@@ -217,7 +222,7 @@ export function Toggle({
       <span
         className={cn(
           'relative h-6 w-11 shrink-0 rounded-full transition-colors',
-          checked ? 'bg-accent' : 'bg-line',
+          checked ? 'bg-accent' : 'bg-line-strong',
         )}
       >
         <span

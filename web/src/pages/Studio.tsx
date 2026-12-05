@@ -1,63 +1,47 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  ArrowRight,
-  AudioWaveform,
-  Copy,
-  Download,
-  Fingerprint,
-  LoaderCircle,
-  RotateCcw,
-  Search,
-  Sparkles,
-  Square,
-  X,
-} from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { AudioLines, ArrowLeftRight, Download, Mic, Pause, Play, Plus, Square, Star, X } from 'lucide-react';
 import { useEngineConfig } from '../api/config';
-import { audioFilename, downloadBlob, historyAudioFilename } from '../audio/download';
-import { probeAudio } from '../audio/decode';
-import { AudioPlayer } from '../components/AudioPlayer';
+import { analyzeBlob, probeAudio } from '../audio/decode';
+import { audioFilename, downloadBlob } from '../audio/download';
+import { playTrack, togglePlay, usePlayer, type Playable } from '../audio/player';
+import { historyTrackId, playHistoryEntry } from '../audio/tracks';
 import { ErrorBar } from '../components/ErrorBar';
-import { PROVIDER_LABELS, ProviderBadge } from '../components/ProviderBadge';
+import { ProviderDot } from '../components/ProviderBadge';
 import { useToast } from '../components/Toast';
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  EmptyState,
-  Field,
-  Input,
-  SectionLabel,
-  Segmented,
-  Select,
-  Slider,
-  Spinner,
-  Textarea,
-} from '../components/ui';
+import { previewTrackId, useVoicePreview } from '../components/voicePreview';
+import { VoiceOrb } from '../components/VoiceOrb';
+import { Waveform } from '../components/Waveform';
+import { Alert, Button, Field, IconButton, Segmented, Select, Slider, Spinner, Textarea } from '../components/ui';
 import { cn } from '../lib/cn';
-import { describeError } from '../lib/errors';
 import {
+  estimateSpeechMs,
   formatBytes,
-  formatDateTime,
   formatDuration,
   formatElapsed,
+  formatEstimate,
   isAbortError,
   truncate,
   uid,
 } from '../lib/format';
-import { useAsyncTask, useElapsed } from '../lib/hooks';
+import { useDismiss, useElapsed } from '../lib/hooks';
 import { navigate, takeStashed, useRoute } from '../lib/router';
 import { insertStyleTag } from '../lib/tags';
+import type { LocalVoice } from '../storage/db';
 import { getProvider, voiceCompatibility } from '../providers';
-import { listMyFishModels, type FishModel, type FishModelPage } from '../providers/fish';
 import {
   AUDIO_FORMATS,
   FISH_MODELS,
   FISH_MP3_BITRATES,
+  FISH_STYLE_PRESETS,
+  FISH_STYLE_TAGS,
   FORMAT_LABELS,
   MIMO_DEFAULT_VOICE_ID,
   MIMO_PRESETS,
+  MIMO_STYLE_PRESETS,
+  MIMO_STYLE_TAGS,
+  PROVIDER_NAMES,
   sampleRatesFor,
+  type StylePreset,
 } from '../providers/presets';
 import {
   ProviderError,
@@ -69,26 +53,23 @@ import {
   type VoiceRef,
 } from '../providers/types';
 import { useSettings } from '../storage/settings';
-import { addHistory, getHistoryAudio, type HistoryEntry, useHistory } from '../storage/history';
+import { addHistory, patchHistory, type HistoryEntry, useHistory } from '../storage/history';
 import { getVoice, useVoices } from '../storage/voices';
+import { VoicePickerDialog } from './VoicePicker';
 
-interface StudioResult {
-  blob: Blob;
-  mime: string;
-  format: AudioFormat;
-  filename: string;
+/** 创作台里的一次生成。除了音频本身，还记着它是用什么参数做出来的。 */
+interface Take extends Playable {
+  seq: number;
+  voice: VoiceRef;
+  /** 实际送去合成的文本。 */
+  text: string;
   model: string;
   elapsedMs: number;
-  voice: VoiceRef;
-  text: string;
+  /** 开启了自动保存时，对应音频库里的那一条；星标会同步过去。 */
+  historyId?: string;
+  starred: boolean;
   note?: string;
   finalText?: string;
-}
-
-interface Preview {
-  blob: Blob;
-  filename: string;
-  title: string;
 }
 
 interface Director {
@@ -97,12 +78,43 @@ interface Director {
   guidance: string;
 }
 
-const EMPTY_DIRECTOR: Director = { role: '', scene: '', guidance: '' };
-
 type MimoSpeed = 'slow' | 'normal' | 'fast';
+type PanelTab = 'config' | 'recent';
+
+const EMPTY_DIRECTOR: Director = { role: '', scene: '', guidance: '' };
 
 /** MiMo 没有语速参数：三档各对应一句文字指令（由适配器拼进风格里）。 */
 const MIMO_SPEED_VALUE: Record<MimoSpeed, number | undefined> = { slow: 0.8, normal: undefined, fast: 1.25 };
+
+const PANEL_TABS: Array<{ id: PanelTab; label: string }> = [
+  { id: 'config', label: '声音配置' },
+  { id: 'recent', label: '最近记录' },
+];
+
+const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad|iPod/i.test(navigator.platform);
+const modKey = isMac ? '⌘' : 'Ctrl';
+const shortcutLabel = isMac ? '⌘↵' : 'Ctrl ↵';
+
+/** 操作栏上的三个快捷标签：给每种引擎挑三个最常用的，写法用的是各自文档里的语法。 */
+function quickTags(tags: StyleTag[], wanted: Array<[label: string, source: string]>): StyleTag[] {
+  return wanted.flatMap(([label, source]) => {
+    const tag = tags.find((item) => item.label === source);
+    return tag ? [{ ...tag, label }] : [];
+  });
+}
+
+const QUICK_TAGS: Record<ProviderId, StyleTag[]> = {
+  mimo: quickTags(MIMO_STYLE_TAGS, [
+    ['停顿', '沉默片刻'],
+    ['气口', '吸气'],
+    ['轻笑', '轻笑'],
+  ]),
+  fish: quickTags(FISH_STYLE_TAGS, [
+    ['停顿', '短停顿'],
+    ['轻笑', '轻笑'],
+    ['叹气', '叹气'],
+  ]),
+};
 
 function defaultMimoVoice(): VoiceRef {
   const preset = MIMO_PRESETS.find((item) => item.id === MIMO_DEFAULT_VOICE_ID) ?? MIMO_PRESETS[0];
@@ -127,12 +139,25 @@ function formatDirector(director: Director): string {
     .join('\n\n');
 }
 
-const optionRow = (selected: boolean): string =>
-  cn(
-    'flex w-full items-center gap-2 rounded-lg border px-3 py-2 text-left transition-colors',
-    'focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none',
-    selected ? 'border-accent bg-accent-soft' : 'border-line hover:bg-surface-2',
-  );
+/** 当前音色卡片下面那行小字：只写我们确实知道的信息。 */
+const present = (value: string | undefined): value is string => Boolean(value);
+
+function voiceTags(voice: VoiceRef, localVoices: LocalVoice[]): string[] {
+  if (voice.kind === 'preset') {
+    const preset = MIMO_PRESETS.find((item) => item.id === voice.id);
+    return [preset?.gender, preset?.lang === 'zh' ? '中文' : preset?.lang === 'en' ? '英文' : '', '预置音色'].filter(present);
+  }
+  if (voice.kind === 'fish-model') return ['Fish 模型', '仅 Fish Audio'];
+  const local = localVoices.find((item) => item.id === voice.id);
+  if (!local) return ['两家引擎通用'];
+  return [
+    local.kind === 'sample' ? '克隆音色' : '设计音色',
+    local.durationMs > 0 ? formatDuration(local.durationMs) : '',
+    '两家引擎通用',
+  ].filter(present);
+}
+
+const formatKHz = (rate: number): string => `${(rate / 1000).toFixed(1).replace(/\.0$/, '')} kHz`;
 
 export function StudioPage() {
   const route = useRoute();
@@ -141,11 +166,11 @@ export function StudioPage() {
   const history = useHistory();
   const config = useEngineConfig().config;
   const toast = useToast();
+  const player = usePlayer();
+  const preview = useVoicePreview();
 
   const [provider, setProvider] = useState<ProviderId>(settings.defaultProvider);
-  const [voice, setVoice] = useState<VoiceRef | null>(() =>
-    settings.defaultProvider === 'mimo' ? defaultMimoVoice() : null,
-  );
+  const [voice, setVoice] = useState<VoiceRef | null>(() => (settings.defaultProvider === 'mimo' ? defaultMimoVoice() : null));
   const [text, setText] = useState('');
   const [style, setStyle] = useState('');
   const [directorOn, setDirectorOn] = useState(false);
@@ -157,26 +182,79 @@ export function StudioPage() {
   const [mimoSpeed, setMimoSpeed] = useState<MimoSpeed>('normal');
   const [fishModel, setFishModel] = useState(settings.fishModel);
 
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  const [received, setReceived] = useState<number | null>(null);
-  const [result, setResult] = useState<StudioResult | null>(null);
-  const [preview, setPreview] = useState<Preview | null>(null);
+  const [takes, setTakes] = useState<Take[]>([]);
+  const [busyProviders, setBusyProviders] = useState<ProviderId[]>([]);
+  const [received, setReceived] = useState<Partial<Record<ProviderId, number>>>({});
+  const [errors, setErrors] = useState<Partial<Record<ProviderId, unknown>>>({});
+  const [panelTab, setPanelTab] = useState<PanelTab>('config');
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [tagsOpen, setTagsOpen] = useState(false);
 
   const abortRef = useRef<AbortController | null>(null);
   const textRef = useRef<HTMLTextAreaElement | null>(null);
+  const actionBarRef = useRef<HTMLDivElement | null>(null);
   const voiceListRef = useRef<VoiceRef[]>([]);
+  const takesRef = useRef<Take[]>([]);
+  const seqRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   useEffect(() => {
     voiceListRef.current = voiceStore.voices.map((item) => ({ kind: item.kind, id: item.id, name: item.name }));
   }, [voiceStore.voices]);
 
+  useEffect(() => {
+    takesRef.current = takes;
+  }, [takes]);
+
+  const closeTags = useCallback(() => setTagsOpen(false), []);
+  const closePicker = useCallback(() => setPickerOpen(false), []);
+  useDismiss(tagsOpen, actionBarRef, closeTags);
+
   const adapter = getProvider(provider);
   const configured = Boolean(config?.providers?.[provider]?.configured);
+  const mimoReady = Boolean(config?.providers?.mimo?.configured);
+  const fishReady = Boolean(config?.providers?.fish?.configured);
   const wantsSampleRate = provider === 'fish' && sampleRatesFor(format).length > 0;
+  const busy = busyProviders.length > 0;
   const elapsed = useElapsed(busy);
   const styleInstruction = directorOn ? formatDirector(director) : style.trim();
+  const charCount = text.replace(/\s/g, '').length;
+  const hasText = text.trim().length > 0;
 
-  /** 从历史记录“复用参数”过来时还原整份配置。 */
+  // 双引擎对比的前提：同一个音色两家都能用（只有克隆和设计音色），并且两家都有密钥
+  const abReason = !voice
+    ? '先选择一个音色'
+    : !voiceCompatibility(voice, 'mimo').ok || !voiceCompatibility(voice, 'fish').ok
+      ? 'A/B 对比要用克隆或设计出来的音色：预置音色只有 MiMo 能用，Fish 模型只有 Fish 能用'
+      : !mimoReady || !fishReady
+        ? 'A/B 对比需要两家引擎都配置密钥'
+        : null;
+
+  const generateReason = busy
+    ? '正在合成…'
+    : !voice
+      ? '请先选择音色'
+      : !hasText
+        ? '请先输入文案'
+        : !configured
+          ? `${PROVIDER_NAMES[provider]} 还没有配置密钥`
+          : null;
+
+  const formatBadge =
+    provider === 'fish' && format === 'mp3'
+      ? `MP3 · ${mp3Bitrate} kbps`
+      : wantsSampleRate
+        ? `${FORMAT_LABELS[format]} · ${formatKHz(sampleRate)}`
+        : FORMAT_LABELS[format];
+
+  /** 从音频库“复用参数”过来时还原整份配置。 */
   const applyReuse = useCallback(
     (entry: HistoryEntry) => {
       setProvider(entry.provider);
@@ -248,55 +326,57 @@ export function StudioPage() {
     if (allowed.length && !allowed.includes(sampleRate)) setSampleRate(allowed[0]);
   }, [format]);
 
-  const generate = useCallback(async () => {
-    const content = text.trim();
-    if (!voice || !content) return;
-    if (!configured) {
-      setError(new ProviderError(`${adapter.label} 还没有配置密钥，暂时无法合成。`, 'NOT_CONFIGURED'));
-      return;
-    }
+  /** 用指定的引擎合成一次，成功后整理成一条 Take。 */
+  const synthesizeFor = useCallback(
+    async (target: ProviderId, content: string, signal: AbortSignal): Promise<Take> => {
+      const source = voice;
+      if (!source) throw new ProviderError('请先选择一个音色。', 'VOICE_REQUIRED');
 
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setBusy(true);
-    setError(null);
-    setReceived(null);
-    setPreview(null);
+      const compatibility = voiceCompatibility(source, target);
+      if (!compatibility.ok) throw new ProviderError(compatibility.reason, 'VOICE_UNSUPPORTED');
+      if (!config?.providers?.[target]?.configured) {
+        throw new ProviderError(`${PROVIDER_NAMES[target]} 还没有配置密钥，暂时无法合成。`, 'NOT_CONFIGURED');
+      }
 
-    try {
-      const speedValue = provider === 'fish' ? speed : MIMO_SPEED_VALUE[mimoSpeed];
-      const outcome = await adapter.synthesize(voice, content, {
-        format,
-        sampleRate: wantsSampleRate ? sampleRate : undefined,
-        mp3Bitrate: format === 'mp3' ? mp3Bitrate : undefined,
+      // 双引擎对比时格式取两家都支持的；单引擎时沿用用户的选择
+      const targetFormat = AUDIO_FORMATS[target].includes(format) ? format : 'mp3';
+      const useSampleRate = target === 'fish' && sampleRatesFor(targetFormat).length > 0;
+      const speedValue = target === 'fish' ? speed : MIMO_SPEED_VALUE[mimoSpeed];
+
+      const outcome = await getProvider(target).synthesize(source, content, {
+        format: targetFormat,
+        sampleRate: useSampleRate ? sampleRate : undefined,
+        mp3Bitrate: targetFormat === 'mp3' ? mp3Bitrate : undefined,
         speed: speedValue,
         style: styleInstruction || undefined,
         fishModel,
-        signal: controller.signal,
-        onProgress: (bytes) => setReceived(bytes),
+        signal,
+        onProgress: (bytes) => setReceived((previous) => ({ ...previous, [target]: bytes })),
       });
       // 取消可能发生在音频已经返回、但还没保存的瞬间，这里统一拦下
-      controller.signal.throwIfAborted();
+      signal.throwIfAborted();
 
-      // 时长只是展示用的附加信息；PCM 等浏览器解不了的格式取不到时长，记 0
-      const durationMs = (await probeAudio(outcome.audio).catch(() => null))?.durationMs ?? 0;
+      // 时长和波形来自同一次解码；PCM 这类浏览器解不了的格式退回读 WAV 头，再不行记 0
+      const analysis = await analyzeBlob(outcome.audio);
+      const durationMs = analysis?.durationMs ?? (await probeAudio(outcome.audio).catch(() => null))?.durationMs ?? 0;
+
+      let historyId: string | undefined;
       if (settings.autoSaveHistory) {
-        const entryId = uid();
+        historyId = uid();
         await addHistory(
           {
-            id: entryId,
+            id: historyId,
             createdAt: Date.now(),
-            provider,
+            provider: target,
             model: outcome.model,
-            voiceKind: voice.kind,
-            voiceId: voice.id,
-            voiceName: voice.name,
+            voiceKind: source.kind,
+            voiceId: source.id,
+            voiceName: source.name,
             text: content,
             style: styleInstruction,
-            fishModel: provider === 'fish' ? fishModel : undefined,
+            fishModel: target === 'fish' ? fishModel : undefined,
             format: outcome.format,
-            sampleRate: wantsSampleRate ? sampleRate : undefined,
+            sampleRate: useSampleRate ? sampleRate : undefined,
             mp3Bitrate: outcome.format === 'mp3' ? mp3Bitrate : undefined,
             speed: speedValue,
             durationMs,
@@ -308,50 +388,84 @@ export function StudioPage() {
         );
       }
 
-      setResult({
+      seqRef.current += 1;
+      return {
+        id: `take:${seqRef.current}`,
+        seq: seqRef.current,
+        title: truncate(content, 40),
+        subtitle: `${PROVIDER_NAMES[target]} · ${source.name}`,
+        provider: target,
+        voice: source,
+        text: content,
         blob: outcome.audio,
-        mime: outcome.mime,
         format: outcome.format,
-        filename: audioFilename(voice.name, outcome.format, outcome.mime),
+        filename: audioFilename(source.name, outcome.format, outcome.mime),
         model: outcome.model,
         elapsedMs: outcome.elapsedMs,
-        voice,
-        text: content,
+        durationMs,
+        peaks: analysis?.peaks,
+        historyId,
+        starred: false,
         note: outcome.note,
         finalText: outcome.finalText,
+      };
+    },
+    [voice, config, format, sampleRate, mp3Bitrate, speed, mimoSpeed, styleInstruction, fishModel, settings.autoSaveHistory],
+  );
+
+  /** 用给定的引擎各合成一次。一次成功一条 Take；哪个引擎失败就单独记下哪个的错误。 */
+  const run = useCallback(
+    async (targets: ProviderId[]) => {
+      const content = text.trim();
+      if (!voice || !content || targets.length === 0) return;
+
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+      setBusyProviders(targets);
+      setErrors({});
+      setReceived({});
+
+      const settled = await Promise.allSettled(targets.map((target) => synthesizeFor(target, content, controller.signal)));
+      // 期间被取消或被新一次请求取代：收尾工作已经交给对方，这里直接退出
+      if (abortRef.current !== controller) return;
+      abortRef.current = null;
+      setBusyProviders([]);
+
+      const fresh: Take[] = [];
+      const failures: Partial<Record<ProviderId, unknown>> = {};
+      settled.forEach((result, index) => {
+        if (result.status === 'fulfilled') fresh.push(result.value);
+        else if (!isAbortError(result.reason)) failures[targets[index]] = result.reason;
       });
-      if (outcome.note) toast.info(outcome.note);
-    } catch (err) {
-      if (!isAbortError(err)) setError(err);
-    } finally {
-      // 只有当前这次请求才能结束“合成中”状态（期间可能已经开始了下一次）
-      if (abortRef.current === controller) {
-        abortRef.current = null;
-        setBusy(false);
+      fresh.sort((left, right) => right.seq - left.seq);
+
+      if (fresh.length > 0) {
+        const next = [...fresh, ...takesRef.current];
+        takesRef.current = next;
+        setTakes(next);
+        const note = fresh.find((take) => take.note)?.note;
+        if (note) toast.info(note);
+        // 做完直接听最新的一轨。用户已经离开创作台的话就不出声了
+        if (mountedRef.current) playTrack(fresh[0], next);
       }
-    }
-  }, [
-    text,
-    voice,
-    configured,
-    adapter,
-    provider,
-    format,
-    wantsSampleRate,
-    sampleRate,
-    mp3Bitrate,
-    speed,
-    mimoSpeed,
-    styleInstruction,
-    fishModel,
-    settings.autoSaveHistory,
-    toast,
-  ]);
+      setErrors(failures);
+    },
+    [text, voice, synthesizeFor, toast],
+  );
+
+  const cancel = () => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    setBusyProviders([]);
+    setReceived({});
+  };
 
   const applyTag = useCallback(
     (tag: StyleTag) => {
       const insertion = insertStyleTag(textRef.current, text, tag);
       setText(insertion.value);
+      setTagsOpen(false);
       requestAnimationFrame(() => {
         textRef.current?.focus();
         textRef.current?.setSelectionRange(insertion.caret, insertion.caret);
@@ -360,266 +474,839 @@ export function StudioPage() {
     [text],
   );
 
-  const loadPreview = useCallback(
-    async (entry: HistoryEntry) => {
-      const blob = await getHistoryAudio(entry.id);
-      if (!blob) {
-        toast.error('这条历史的音频文件已经找不到了。');
-        return;
-      }
-      setResult(null);
-      setPreview({
-        blob,
-        title: `${entry.voiceName} · ${formatDateTime(entry.createdAt)}`,
-        filename: historyAudioFilename(entry),
-      });
-    },
-    [toast],
-  );
+  const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (event.key !== 'Enter' || (!event.metaKey && !event.ctrlKey)) return;
+    event.preventDefault();
+    void run([provider]);
+  };
 
-  const current = result
-    ? { blob: result.blob, filename: result.filename }
-    : preview
-      ? { blob: preview.blob, filename: preview.filename }
-      : null;
+  const pickVoice = (next: VoiceRef, engine: ProviderId | null) => {
+    setVoice(next);
+    if (engine) setProvider(engine);
+    setPickerOpen(false);
+  };
 
-  const hasText = text.trim().length > 0;
+  const playTake = (take: Take) => {
+    if (player.currentId === take.id) togglePlay();
+    else playTrack(take, takesRef.current);
+  };
+
+  const toggleStar = (take: Take) => {
+    const starred = !take.starred;
+    setTakes((previous) => previous.map((item) => (item.id === take.id ? { ...item, starred } : item)));
+    if (!take.historyId) return;
+    void patchHistory(take.historyId, { favorite: starred }).catch(() => toast.error('已在这里标上星标，但没能同步到音频库。'));
+  };
+
+  const downloadTake = (take: Take) => {
+    if (take.blob && take.filename) downloadBlob(take.blob, take.filename);
+  };
+
+  const playRecent = async (entry: HistoryEntry) => {
+    // 已经是当前曲目：只在播放 / 暂停之间切换，不从头重放
+    if (player.currentId === historyTrackId(entry.id)) {
+      togglePlay();
+      return;
+    }
+    const played = await playHistoryEntry(entry, history.entries);
+    if (!played) toast.error('这条记录的音频文件已经找不到了。');
+  };
+
+  const auditionVoice = () => {
+    if (voice) void preview.toggle(voice);
+  };
 
   return (
-    <div className="grid gap-5 xl:grid-cols-[minmax(0,320px)_minmax(0,1fr)_minmax(0,400px)]">
-      {/* 左栏：引擎、音色、输出设置 */}
-      <aside className="space-y-4">
-        <Card className="space-y-3 p-4">
-          <Field label="引擎">
-            <Segmented
-              fill
-              value={provider}
-              onChange={setProvider}
-              options={[
-                { value: 'mimo', label: 'MiMo' },
-                { value: 'fish', label: 'Fish Audio' },
-              ]}
-            />
-          </Field>
-          {!configured && (
-            <Alert tone="warning" title="尚未配置密钥">
-              {adapter.label} 的 API Key 还没有配置，暂时无法用这个引擎合成。
-            </Alert>
-          )}
-        </Card>
-
-        <VoicePicker key={provider} provider={provider} value={voice} onChange={setVoice} enabled={configured} />
-
-        <OutputSettings
-          provider={provider}
-          format={format}
-          onFormat={setFormat}
-          mp3Bitrate={mp3Bitrate}
-          onMp3Bitrate={setMp3Bitrate}
-          sampleRate={sampleRate}
-          onSampleRate={setSampleRate}
-          speed={speed}
-          onSpeed={setSpeed}
-          mimoSpeed={mimoSpeed}
-          onMimoSpeed={setMimoSpeed}
-          fishModel={fishModel}
-          onFishModel={setFishModel}
-        />
-      </aside>
-
-      {/* 中栏：文本与风格 */}
-      <section className="space-y-4">
-        <Card className="p-4">
-          <Field
-            label="合成文本"
-            footer={`${text.length} 字`}
-            hint={
-              provider === 'mimo' && text.length > 1000
-                ? '文本较长：MiMo 在整段音频生成完毕后才一次性返回；如果提示被截断，请分段合成。'
-                : undefined
-            }
-          >
-            <Textarea
-              ref={textRef}
-              rows={10}
-              value={text}
-              onChange={(event) => setText(event.target.value)}
-              placeholder="输入要转换成语音的文字…"
-              className="min-h-52"
-            />
-          </Field>
-          <div className="mt-2 flex justify-end">
-            <Button
-              variant="ghost"
-              size="sm"
-              icon={<X className="size-3.5" aria-hidden />}
-              onClick={() => setText('')}
-              disabled={!text}
-            >
-              清空
-            </Button>
-          </div>
-        </Card>
-
-        <Card className="space-y-4 p-4">
-          <SectionLabel>风格控制</SectionLabel>
-          {directorOn ? (
-            <div className="space-y-3">
-              <Field label="角色" hint="人物的身份、性格底色、说话习惯">
-                <Textarea rows={2} value={director.role} onChange={(event) => setDirector({ ...director, role: event.target.value })} />
-              </Field>
-              <Field label="场景" hint="此刻发生了什么、和谁说话、情绪处在什么位置">
-                <Textarea rows={2} value={director.scene} onChange={(event) => setDirector({ ...director, scene: event.target.value })} />
-              </Field>
-              <Field label="指导" hint="语速、气息、停顿、重音、情绪起伏">
-                <Textarea rows={4} value={director.guidance} onChange={(event) => setDirector({ ...director, guidance: event.target.value })} />
-              </Field>
-            </div>
-          ) : (
-            <Field
-              hint={
-                provider === 'mimo'
-                  ? '用自然语言描述语气与风格，例如：用轻快上扬的语调向领导报喜，语速稍快，带着压抑不住的激动。'
-                  : '会以 [提示] 的形式放在文本开头，作为整段的风格，例如：whispers sweetly。'
-              }
-            >
-              <Textarea
-                rows={3}
-                value={style}
-                onChange={(event) => setStyle(event.target.value)}
-                placeholder={provider === 'mimo' ? '风格指令（可选）' : '整体风格提示（可选）'}
-              />
-            </Field>
-          )}
-
-          {provider === 'mimo' && (
+    <div className="flex min-h-full flex-col xl:h-full xl:flex-row xl:overflow-hidden">
+      {/* 中央写作区 */}
+      <section className="flex min-h-0 min-w-0 flex-1 flex-col xl:overflow-y-auto">
+        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-line px-5 sm:px-7">
+          <h2 className="text-sm font-medium text-ink">创作台</h2>
+          <div className="flex items-center gap-4 text-xs tabular-nums text-muted">
+            <span>
+              {charCount} 字 · {formatEstimate(estimateSpeechMs(text))}
+            </span>
             <button
               type="button"
-              onClick={() => setDirectorOn((value) => !value)}
-              className={cn('text-xs hover:underline', directorOn ? 'text-accent' : 'text-muted hover:text-ink')}
+              onClick={() => {
+                setText('');
+                textRef.current?.focus();
+              }}
+              disabled={!text}
+              className="inline-flex items-center gap-1 text-faint transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none disabled:opacity-40"
             >
-              {directorOn ? '收起导演模式' : '导演模式：按角色 / 场景 / 指导刻画声音'}
+              清空
+              <X className="size-3.5" aria-hidden />
             </button>
+          </div>
+        </header>
+
+        <div className="flex min-h-[330px] flex-1 flex-col px-5 pt-4 sm:px-7 sm:pt-5">
+          <textarea
+            ref={textRef}
+            value={text}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={handleKeyDown}
+            placeholder={`输入要转换成语音的文案，按 ${modKey} + Enter 生成…`}
+            aria-label="合成文本"
+            spellCheck={false}
+            className="min-h-[220px] w-full flex-1 resize-none bg-transparent text-[17px] leading-[1.85] text-ink outline-none placeholder:text-faint"
+          />
+
+          {provider === 'mimo' && text.length > 1000 && (
+            <p className="mt-2 text-xs text-faint">文本较长：MiMo 在整段音频生成完毕后才一次性返回；如果提示被截断，请分段合成。</p>
           )}
 
-          <StyleTagPicker tags={adapter.styleTags} onPick={applyTag} />
-        </Card>
-
-        <div className="flex items-center gap-3">
-          <Button
-            variant="primary"
-            size="lg"
-            className="flex-1"
-            icon={busy ? <LoaderCircle className="size-5 animate-spin" aria-hidden /> : <AudioWaveform className="size-5" aria-hidden />}
-            onClick={() => void generate()}
-            disabled={busy || !voice || !hasText || !configured}
-          >
-            {busy ? '合成中…' : '开始合成'}
-          </Button>
           {busy && (
-            <Button variant="secondary" size="lg" icon={<Square className="size-4" aria-hidden />} onClick={() => abortRef.current?.abort()}>
-              取消
-            </Button>
+            <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+              {busyProviders.map((target) => (
+                <span key={target} className="inline-flex items-center gap-1.5">
+                  <ProviderDot provider={target} />
+                  {PROVIDER_NAMES[target]} 合成中
+                  {received[target] !== undefined && <span className="tabular-nums text-faint">· 已接收 {formatBytes(received[target])}</span>}
+                </span>
+              ))}
+              <span className="tabular-nums text-faint">已等待 {formatElapsed(elapsed)}</span>
+              {busyProviders.length === 1 && provider === 'mimo' && <span className="text-faint">文本越长等待越久</span>}
+            </div>
           )}
-        </div>
-        {!voice && <p className="text-xs text-faint">请先在左侧选择一个音色。</p>}
-      </section>
 
-      {/* 右栏：结果与最近生成 */}
-      <aside className="space-y-4">
-        {busy && (
-          <Card className="space-y-4 p-5">
-            <div className="flex items-center gap-3">
-              <LoaderCircle className="size-5 animate-spin text-accent" aria-hidden />
-              <div>
-                <p className="text-sm font-medium text-ink">正在合成…</p>
-                <p className="text-xs text-faint">已等待 {formatElapsed(elapsed)}</p>
+          {/* 操作栏：紧跟在写作区下面，Takes 再多也不会把它挤出视野 */}
+          <div ref={actionBarRef} className="relative mt-3 shrink-0">
+            {tagsOpen && (
+              <div className="absolute bottom-full left-0 z-20 mb-2 max-h-80 w-[min(34rem,100%)] overflow-y-auto rounded-xl border border-line bg-surface p-3 shadow-2xl">
+                <StyleTagPicker tags={adapter.styleTags} onPick={applyTag} />
+              </div>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-surface p-2.5 shadow-[0_8px_30px_rgba(0,0,0,0.18)]">
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPickerOpen(true)}
+                  aria-label="更换音色"
+                  className="flex items-center gap-2 rounded-xl border border-line bg-surface-2 py-1.5 pr-3 pl-1.5 transition-colors hover:bg-surface-3 focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none"
+                >
+                  {voice ? (
+                    <VoiceOrb seed={`${voice.kind}:${voice.id}`} size={20} />
+                  ) : (
+                    <span className="flex size-5 items-center justify-center rounded-full border border-dashed border-line-strong" />
+                  )}
+                  <span className="text-xs font-medium text-ink">{voice?.name ?? '选择音色'}</span>
+                  <span
+                    className={cn(
+                      'rounded-md px-1.5 py-0.5 text-[10px] font-medium',
+                      provider === 'mimo' ? 'bg-mimo-soft text-mimo' : 'bg-fish-soft text-fish',
+                    )}
+                  >
+                    {provider === 'mimo' ? 'MiMo' : 'Fish'}
+                  </span>
+                </button>
+                <span className="mx-0.5 h-4 w-px bg-line" aria-hidden />
+                {QUICK_TAGS[provider].map((tag) => (
+                  <button
+                    key={tag.text}
+                    type="button"
+                    onClick={() => applyTag(tag)}
+                    className="rounded-lg bg-surface-2 px-2.5 py-1 text-xs text-muted transition-colors hover:bg-surface-3 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none"
+                  >
+                    + {tag.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  aria-expanded={tagsOpen}
+                  aria-label="更多风格标签"
+                  onClick={() => setTagsOpen((value) => !value)}
+                  className="inline-flex items-center gap-0.5 rounded-lg px-2 py-1 text-xs text-faint transition-colors hover:bg-surface-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none"
+                >
+                  <Plus className="size-3.5" aria-hidden />
+                  更多
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  icon={<ArrowLeftRight className="size-3.5" aria-hidden />}
+                  disabled={busy || abReason !== null}
+                  title={abReason ?? undefined}
+                  onClick={() => void run(['mimo', 'fish'])}
+                >
+                  双引擎 A/B 对比
+                </Button>
+                {busy && (
+                  <Button size="sm" variant="ghost" icon={<Square className="size-3.5 fill-current" aria-hidden />} onClick={cancel}>
+                    取消
+                  </Button>
+                )}
+                <Button
+                  variant="primary"
+                  loading={busy}
+                  icon={<AudioLines className="size-4" aria-hidden />}
+                  disabled={generateReason !== null}
+                  title={generateReason ?? undefined}
+                  onClick={() => void run([provider])}
+                >
+                  {busy ? (
+                    '合成中…'
+                  ) : (
+                    <>
+                      生成语音
+                      <span className="font-sans text-[11px] opacity-60">{shortcutLabel}</span>
+                    </>
+                  )}
+                </Button>
               </div>
             </div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-line">
-              <div className="h-full w-full animate-pulse rounded-full bg-accent" />
-            </div>
-            {received !== null && <p className="text-xs tabular-nums text-muted">已接收 {formatBytes(received)}</p>}
-            <p className="text-xs leading-relaxed text-faint">
-              {provider === 'mimo'
-                ? 'MiMo 在整段音频生成完毕后一次性返回，文本越长等待越久。'
-                : 'Fish 边生成边返回音频，上方是已接收的数据量。'}
-            </p>
-          </Card>
-        )}
+          </div>
 
-        {!busy && error !== null && <ErrorBar error={error} onRetry={() => void generate()} />}
+          {Object.entries(errors).map(([target, cause]) => (
+            <ErrorBar
+              key={target}
+              error={cause}
+              className="mt-3"
+              onRetry={() => void run([target as ProviderId])}
+            />
+          ))}
+        </div>
 
-        {!busy && current && (
-          <Card className="space-y-3 p-4">
-            {preview && !result && <p className="text-xs text-faint">来自历史记录 · {preview.title}</p>}
-            <AudioPlayer src={current.blob} filename={current.filename} />
-            {result && (
-              <>
-                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-xs">
-                  <dt className="text-faint">引擎</dt>
-                  <dd className="break-all text-ink">
-                    {PROVIDER_LABELS[provider]} · {result.model}
-                  </dd>
-                  <dt className="text-faint">音色</dt>
-                  <dd className="text-ink">{result.voice.name}</dd>
-                  <dt className="text-faint">输出</dt>
-                  <dd className="text-ink">
-                    {FORMAT_LABELS[result.format]} · {formatBytes(result.blob.size)} · 耗时{' '}
-                    {formatElapsed(result.elapsedMs)}
-                  </dd>
-                </dl>
-                {result.finalText && (
-                  <p className="text-xs leading-relaxed break-words text-muted">实际朗读的文本：{result.finalText}</p>
-                )}
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    icon={<Download className="size-3.5" aria-hidden />}
-                    onClick={() => downloadBlob(result.blob, result.filename)}
-                  >
-                    下载
-                  </Button>
-                  <Button size="sm" icon={<RotateCcw className="size-3.5" aria-hidden />} onClick={() => void generate()}>
-                    重新生成
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    icon={<Copy className="size-3.5" aria-hidden />}
-                    onClick={() => {
-                      void navigator.clipboard.writeText(result.text);
-                      toast.success('文本已复制');
-                    }}
-                  >
-                    复制文本
-                  </Button>
-                </div>
-              </>
-            )}
-          </Card>
-        )}
-
-        {!busy && !current && error === null && (
-          <EmptyState
-            icon={<AudioWaveform className="size-5" aria-hidden />}
-            title="生成结果会显示在这里"
-            description="选择引擎和音色，输入文本，然后点击“开始合成”。生成的音频可以在线试听，也可以下载为 MP3 / WAV。"
-          />
-        )}
-
-        <RecentList
-          entries={history.entries.slice(0, 8)}
-          loaded={history.loaded}
-          onSelect={(entry) => void loadPreview(entry)}
+        <TakesList
+          takes={takes}
+          currentId={player.currentId}
+          onPlay={playTake}
+          onStar={toggleStar}
+          onDownload={downloadTake}
+          onClear={() => setTakes([])}
         />
+      </section>
+
+      {/* 右侧声音配置 */}
+      <aside className="flex shrink-0 flex-col border-t border-line bg-surface xl:h-full xl:w-[340px] xl:border-t-0 xl:border-l">
+        <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line px-5">
+          <div role="tablist" className="flex items-center gap-5 text-sm font-medium">
+            {PANEL_TABS.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={panelTab === tab.id}
+                onClick={() => setPanelTab(tab.id)}
+                className={cn(
+                  '-mb-px border-b-2 px-0.5 pb-1 transition-colors focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none',
+                  panelTab === tab.id ? 'border-ink text-ink' : 'border-transparent text-faint hover:text-ink',
+                )}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
+          <span className="rounded-md bg-surface-2 px-2 py-0.5 text-[11px] tabular-nums text-muted">{formatBadge}</span>
+        </div>
+
+        <div className="min-h-0 flex-1 overflow-y-auto p-5">
+          {panelTab === 'config' ? (
+            <div className="space-y-5">
+              <div>
+                <PanelLabel label="合成引擎" aside="选音色时自动切换" />
+                <Segmented
+                  fill
+                  value={provider}
+                  onChange={setProvider}
+                  options={[
+                    { value: 'mimo', label: <EngineOption provider="mimo" /> },
+                    { value: 'fish', label: <EngineOption provider="fish" /> },
+                  ]}
+                />
+              </div>
+
+              {!configured && (
+                <Alert tone="warning" title="尚未配置密钥">
+                  {PROVIDER_NAMES[provider]} 的 API Key 还没有配置，暂时无法用这个引擎合成。
+                </Alert>
+              )}
+
+              <div>
+                <div className="mb-2 flex items-center justify-between">
+                  <span className="text-xs font-medium text-muted">当前音色</span>
+                  <button
+                    type="button"
+                    onClick={() => setPickerOpen(true)}
+                    className="text-xs font-medium text-accent hover:underline focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none"
+                  >
+                    更换音色 →
+                  </button>
+                </div>
+                <VoiceCard
+                  voice={voice}
+                  tags={voice ? voiceTags(voice, voiceStore.voices) : []}
+                  loading={voice !== null && preview.loadingId === previewTrackId(voice)}
+                  playing={voice !== null && preview.playingId === previewTrackId(voice)}
+                  onAudition={auditionVoice}
+                  onChange={() => setPickerOpen(true)}
+                />
+                {voice !== null && preview.loadingId === previewTrackId(voice) && (
+                  <p className="mt-2 text-xs text-faint">正在合成试听，请稍候…</p>
+                )}
+                {voice !== null && preview.loadingId === null && preview.error !== null && preview.errorId === previewTrackId(voice) && (
+                  <ErrorBar error={preview.error} className="mt-2" />
+                )}
+              </div>
+
+              <StyleSection
+                provider={provider}
+                style={style}
+                onStyle={setStyle}
+                directorOn={directorOn}
+                onDirectorOn={setDirectorOn}
+                director={director}
+                onDirector={setDirector}
+                mimoSpeed={mimoSpeed}
+                onMimoSpeed={setMimoSpeed}
+                speed={speed}
+                onSpeed={setSpeed}
+                fishModel={fishModel}
+                onFishModel={setFishModel}
+              />
+
+              <OutputSection
+                provider={provider}
+                format={format}
+                onFormat={setFormat}
+                mp3Bitrate={mp3Bitrate}
+                onMp3Bitrate={setMp3Bitrate}
+                sampleRate={sampleRate}
+                onSampleRate={setSampleRate}
+              />
+            </div>
+          ) : (
+            <RecentPanel entries={history.entries} loaded={history.loaded} playingId={player.playing ? player.currentId : null} onPlay={(entry) => void playRecent(entry)} />
+          )}
+        </div>
       </aside>
+
+      <VoicePickerDialog open={pickerOpen} onClose={closePicker} current={voice} onPick={pickVoice} />
     </div>
   );
 }
 
-/** 按分组排列的标签按钮，点一下插入到合成文本里。 */
+function PanelLabel({ label, aside }: { label: string; aside?: ReactNode }) {
+  return (
+    <div className="mb-2 flex items-center justify-between gap-2">
+      <span className="text-xs font-medium text-muted">{label}</span>
+      {aside && <span className="text-[11px] text-faint">{aside}</span>}
+    </div>
+  );
+}
+
+function EngineOption({ provider }: { provider: ProviderId }) {
+  return (
+    <span className="inline-flex items-center gap-2">
+      <ProviderDot provider={provider} />
+      {PROVIDER_NAMES[provider]}
+    </span>
+  );
+}
+
+/** 右侧面板里的“当前音色”卡片。 */
+function VoiceCard({
+  voice,
+  tags,
+  loading,
+  playing,
+  onAudition,
+  onChange,
+}: {
+  voice: VoiceRef | null;
+  tags: string[];
+  loading: boolean;
+  playing: boolean;
+  onAudition: () => void;
+  onChange: () => void;
+}) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-2 p-3.5">
+      {voice ? (
+        <>
+          <div className="flex min-w-0 items-center gap-3">
+            <VoiceOrb seed={`${voice.kind}:${voice.id}`} size={44} glow />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-semibold text-ink" title={voice.name}>
+                {voice.name}
+              </p>
+              <p className="mt-0.5 truncate text-xs text-faint">{tags.join(' · ')}</p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={onAudition}
+            disabled={loading}
+            aria-label={playing ? '暂停试听' : '试听这个音色'}
+            title={
+              voice.kind === 'sample' || voice.kind === 'design'
+                ? '播放保存的样本音频'
+                : '用一句示例文本实时合成（消耗合成额度）'
+            }
+            className="flex size-9 shrink-0 items-center justify-center rounded-full border border-line-strong bg-surface text-ink transition-transform hover:bg-surface-3 active:scale-95 focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none disabled:opacity-50"
+          >
+            {loading ? (
+              <Spinner />
+            ) : playing ? (
+              <Pause className="size-3.5 fill-current" aria-hidden />
+            ) : (
+              <Play className="ml-0.5 size-3.5 fill-current" aria-hidden />
+            )}
+          </button>
+        </>
+      ) : (
+        <div className="flex min-w-0 items-center gap-3">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-full border border-dashed border-line-strong text-faint">
+            <Mic className="size-4" aria-hidden />
+          </span>
+          <p className="text-xs leading-relaxed text-faint">
+            还没有选择音色，
+            <br />
+            点右侧「更换」挑一个
+          </p>
+        </div>
+      )}
+      <Button size="sm" onClick={onChange}>
+        更换
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * 引擎各自的参数。两家引擎能调的东西不一样，所以按引擎切换整块内容：
+ * MiMo 是自然语言的导演指令 + 三档语速；Fish 是风格提示 + 模型 + 连续语速。
+ */
+function StyleSection({
+  provider,
+  style,
+  onStyle,
+  directorOn,
+  onDirectorOn,
+  director,
+  onDirector,
+  mimoSpeed,
+  onMimoSpeed,
+  speed,
+  onSpeed,
+  fishModel,
+  onFishModel,
+}: {
+  provider: ProviderId;
+  style: string;
+  onStyle: (style: string) => void;
+  directorOn: boolean;
+  onDirectorOn: (on: boolean) => void;
+  director: Director;
+  onDirector: (director: Director) => void;
+  mimoSpeed: MimoSpeed;
+  onMimoSpeed: (speed: MimoSpeed) => void;
+  speed: number;
+  onSpeed: (speed: number) => void;
+  fishModel: string;
+  onFishModel: (model: string) => void;
+}) {
+  const presets: StylePreset[] = provider === 'mimo' ? MIMO_STYLE_PRESETS : FISH_STYLE_PRESETS;
+  const modelOption = FISH_MODELS.find((item) => item.id === fishModel);
+
+  return (
+    <div className="space-y-3">
+      <PanelLabel label={provider === 'mimo' ? '导演风格控制' : '风格提示'} aside={provider === 'mimo' ? '自然语言指令' : 'Fish 专属'} />
+
+      <div className="flex flex-wrap gap-1.5">
+        {presets.map((preset) => (
+          <Chip
+            key={preset.label}
+            active={style.trim() === preset.text}
+            onClick={() => {
+              onStyle(preset.text);
+              if (directorOn) onDirectorOn(false);
+            }}
+          >
+            {preset.label}
+          </Chip>
+        ))}
+      </div>
+
+      {directorOn ? (
+        <div className="space-y-2.5">
+          <Field label="角色" hint="人物的身份、性格底色、说话习惯">
+            <Textarea rows={2} value={director.role} onChange={(event) => onDirector({ ...director, role: event.target.value })} />
+          </Field>
+          <Field label="场景" hint="此刻发生了什么、和谁说话、情绪处在什么位置">
+            <Textarea rows={2} value={director.scene} onChange={(event) => onDirector({ ...director, scene: event.target.value })} />
+          </Field>
+          <Field label="指导" hint="语速、气息、停顿、重音、情绪起伏">
+            <Textarea rows={3} value={director.guidance} onChange={(event) => onDirector({ ...director, guidance: event.target.value })} />
+          </Field>
+        </div>
+      ) : (
+        <Textarea
+          rows={3}
+          value={style}
+          onChange={(event) => onStyle(event.target.value)}
+          placeholder={provider === 'mimo' ? '风格指令（可选）' : '整体风格提示（可选）'}
+          aria-label="风格指令"
+          className="min-h-0 resize-none"
+        />
+      )}
+
+      {provider === 'mimo' && (
+        <button
+          type="button"
+          onClick={() => onDirectorOn(!directorOn)}
+          className="text-[11px] text-faint transition-colors hover:text-ink hover:underline focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none"
+        >
+          {directorOn ? '收起三段式，改写成一句话' : '按 角色 / 场景 / 指导 三段来写'}
+        </button>
+      )}
+
+      {provider === 'fish' ? (
+        <>
+          <div>
+            <PanelLabel label="模型" />
+            <Select value={fishModel} onChange={(event) => onFishModel(event.target.value)} aria-label="Fish 模型">
+              {FISH_MODELS.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.label}
+                </option>
+              ))}
+              {!modelOption && <option value={fishModel}>{fishModel}（自定义）</option>}
+            </Select>
+            {modelOption && <p className="mt-1.5 text-xs leading-relaxed text-faint">{modelOption.note}</p>}
+          </div>
+          <Slider
+            label="语速"
+            value={speed}
+            min={0.5}
+            max={2}
+            step={0.05}
+            onChange={onSpeed}
+            format={(value) => `${value.toFixed(2)}×`}
+          />
+        </>
+      ) : (
+        <div>
+          <PanelLabel label="语速" />
+          <Segmented
+            fill
+            value={mimoSpeed}
+            onChange={onMimoSpeed}
+            options={[
+              { value: 'slow', label: '慢' },
+              { value: 'normal', label: '正常' },
+              { value: 'fast', label: '快' },
+            ]}
+          />
+          <p className="mt-1.5 text-xs leading-relaxed text-faint">MiMo 没有语速参数，这一档会转换成一句文字指令附加到风格里。</p>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Chip({
+  active = false,
+  onClick,
+  children,
+}: {
+  active?: boolean;
+  onClick: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <button
+      type="button"
+      aria-pressed={active}
+      onClick={onClick}
+      className={cn(
+        'rounded-full border px-2.5 py-1 text-xs transition-colors focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none',
+        active ? 'border-transparent bg-cta text-on-cta' : 'border-line bg-surface-2 text-muted hover:bg-surface-3 hover:text-ink',
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+function OutputSection({
+  provider,
+  format,
+  onFormat,
+  mp3Bitrate,
+  onMp3Bitrate,
+  sampleRate,
+  onSampleRate,
+}: {
+  provider: ProviderId;
+  format: AudioFormat;
+  onFormat: (format: AudioFormat) => void;
+  mp3Bitrate: Mp3Bitrate;
+  onMp3Bitrate: (bitrate: Mp3Bitrate) => void;
+  sampleRate: number;
+  onSampleRate: (rate: number) => void;
+}) {
+  const sampleRates = sampleRatesFor(format);
+  const hint =
+    format === 'pcm'
+      ? 'PCM 是不带容器的裸采样数据，只能下载，无法在线试听。'
+      : format === 'opus'
+        ? 'Opus 体积小，适合语音通话与流媒体。'
+        : undefined;
+
+  return (
+    <div className="space-y-3 border-t border-line pt-4">
+      <PanelLabel label="输出格式" />
+      <Segmented
+        fill
+        value={format}
+        onChange={onFormat}
+        options={AUDIO_FORMATS[provider].map((id) => ({ value: id, label: FORMAT_LABELS[id] }))}
+      />
+      {hint && <p className="text-xs leading-relaxed text-faint">{hint}</p>}
+
+      {provider === 'fish' && format === 'mp3' && (
+        <div>
+          <PanelLabel label="MP3 码率" />
+          <Select
+            value={String(mp3Bitrate)}
+            onChange={(event) => onMp3Bitrate(Number(event.target.value) as Mp3Bitrate)}
+            aria-label="MP3 码率"
+          >
+            {FISH_MP3_BITRATES.map((rate) => (
+              <option key={rate} value={String(rate)}>
+                {rate} kbps
+              </option>
+            ))}
+          </Select>
+        </div>
+      )}
+
+      {provider === 'fish' && sampleRates.length > 0 && (
+        <div>
+          <PanelLabel label="采样率" />
+          <Select value={String(sampleRate)} onChange={(event) => onSampleRate(Number(event.target.value))} aria-label="采样率">
+            {sampleRates.map((rate) => (
+              <option key={rate} value={String(rate)}>
+                {formatKHz(rate)}
+              </option>
+            ))}
+          </Select>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 右侧面板“最近记录”分页：点一条就在底部播放器里播。 */
+function RecentPanel({
+  entries,
+  loaded,
+  playingId,
+  onPlay,
+}: {
+  entries: HistoryEntry[];
+  loaded: boolean;
+  playingId: string | null;
+  onPlay: (entry: HistoryEntry) => void;
+}) {
+  return (
+    <div className="space-y-2">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-medium text-muted">最近生成</span>
+        <button
+          type="button"
+          onClick={() => navigate('history')}
+          className="text-xs text-accent hover:underline focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none"
+        >
+          音频库 →
+        </button>
+      </div>
+      {!loaded && <Spinner />}
+      {loaded && entries.length === 0 && <p className="text-xs text-faint">还没有生成记录。</p>}
+      <ul className="space-y-0.5">
+        {entries.slice(0, 40).map((entry) => {
+          const active = playingId === historyTrackId(entry.id);
+          return (
+            <li key={entry.id}>
+              <button
+                type="button"
+                onClick={() => onPlay(entry)}
+                className={cn(
+                  'flex w-full items-center gap-2.5 rounded-lg px-2 py-2 text-left transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none',
+                  active && 'bg-surface-2',
+                )}
+              >
+                <VoiceOrb seed={`voice:${entry.voiceKind}:${entry.voiceId}`} size={32} />
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm text-ink">{truncate(entry.text, 26)}</span>
+                  <span className="flex items-center gap-1.5 text-xs text-faint">
+                    <ProviderDot provider={entry.provider} />
+                    <span className="truncate">
+                      {entry.voiceName} · {entry.durationMs > 0 ? formatDuration(entry.durationMs) : FORMAT_LABELS[entry.format]}
+                    </span>
+                  </span>
+                </span>
+                {entry.favorite && <Star className="size-3.5 shrink-0 fill-current text-accent" aria-label="已星标" />}
+                {active && <span className="size-1.5 shrink-0 rounded-full bg-accent" aria-hidden />}
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+/** 写作区下面的版本轨列表。点一行就在底部播放器里播这一轨。 */
+function TakesList({
+  takes,
+  currentId,
+  onPlay,
+  onStar,
+  onDownload,
+  onClear,
+}: {
+  takes: Take[];
+  currentId: string | null;
+  onPlay: (take: Take) => void;
+  onStar: (take: Take) => void;
+  onDownload: (take: Take) => void;
+  onClear: () => void;
+}) {
+  return (
+    <section className="max-h-[42%] shrink-0 overflow-y-auto border-t border-line px-5 py-4 sm:px-7" aria-label="本次生成">
+      <div className="mb-2.5 flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2">
+          <span className="text-xs font-semibold tracking-wide text-muted">本次生成 (Takes)</span>
+          <span className="rounded-md bg-surface-2 px-1.5 py-0.5 text-[11px] tabular-nums text-faint">{takes.length}</span>
+        </div>
+        <div className="flex items-center gap-3 text-[11px] text-faint">
+          <span className="hidden sm:inline">
+            {takes.length > 0 ? '同一文案可以反复调参对比，点任意一轨试听' : '每一轨都会留在这里，方便反复对比'}
+          </span>
+          {takes.length > 0 && (
+            <button
+              type="button"
+              onClick={onClear}
+              className="transition-colors hover:text-ink hover:underline focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none"
+            >
+              清空
+            </button>
+          )}
+        </div>
+      </div>
+
+      {takes.length === 0 ? (
+        <p className="rounded-xl border border-dashed border-line px-4 py-6 text-center text-xs leading-relaxed text-faint">
+          生成结果会出现在这里。写好文案后点「生成语音」，或按 {modKey} + Enter。
+        </p>
+      ) : (
+        <ul className="space-y-2">
+          {takes.map((take) => (
+            <TakeRow
+              key={take.id}
+              take={take}
+              active={currentId === take.id}
+              onPlay={() => onPlay(take)}
+              onStar={() => onStar(take)}
+              onDownload={() => onDownload(take)}
+            />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function TakeRow({
+  take,
+  active,
+  onPlay,
+  onStar,
+  onDownload,
+}: {
+  take: Take;
+  active: boolean;
+  onPlay: () => void;
+  onStar: () => void;
+  onDownload: () => void;
+}) {
+  const details = [
+    take.model,
+    take.format ? FORMAT_LABELS[take.format] : '',
+    take.blob ? formatBytes(take.blob.size) : '',
+    `耗时 ${formatElapsed(take.elapsedMs)}`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+
+  return (
+    <li>
+      <div
+        role="button"
+        tabIndex={0}
+        aria-label={`播放 Take #${take.seq}`}
+        title={details}
+        onClick={onPlay}
+        onKeyDown={(event) => {
+          // 焦点在里面的星标 / 下载按钮上时，按键是给按钮的，不触发行本身的播放
+          if (event.target !== event.currentTarget) return;
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            onPlay();
+          }
+        }}
+        className={cn(
+          'flex w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none',
+          active ? 'border-accent/60 bg-surface' : 'border-line bg-surface hover:bg-surface-2',
+        )}
+      >
+        <span
+          className={cn(
+            'shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums',
+            active ? 'bg-accent text-on-accent' : 'bg-surface-2 text-muted',
+          )}
+        >
+          Take #{take.seq}
+        </span>
+        {take.provider && (
+          <span className="flex min-w-0 items-center gap-1.5 text-xs">
+            <ProviderDot provider={take.provider} />
+            <span className="truncate text-ink">{PROVIDER_NAMES[take.provider]}</span>
+            <span className="text-faint">·</span>
+            <span className="truncate text-muted">{take.voice.name}</span>
+          </span>
+        )}
+        <div className="hidden min-w-[96px] max-w-[34%] flex-1 sm:block">
+          <Waveform track={take} bars={56} height="h-7" />
+        </div>
+        <span className="ml-auto shrink-0 text-xs tabular-nums text-muted">
+          {(take.durationMs ?? 0) > 0 ? formatDuration(take.durationMs ?? 0) : take.format ? FORMAT_LABELS[take.format] : ''}
+        </span>
+        {/* 这两个按钮在可点的整行里面，拦住冒泡，免得点星标触发了播放 */}
+        <span className="flex shrink-0 items-center" onClick={(event) => event.stopPropagation()}>
+          <IconButton
+            label={take.starred ? '取消星标' : '星标'}
+            aria-pressed={take.starred}
+            onClick={onStar}
+            className={take.starred ? 'text-accent hover:text-accent' : undefined}
+          >
+            <Star className={cn('size-4', take.starred && 'fill-current')} aria-hidden />
+          </IconButton>
+          <IconButton label="下载" onClick={onDownload}>
+            <Download className="size-4" aria-hidden />
+          </IconButton>
+        </span>
+      </div>
+    </li>
+  );
+}
+
+/** 按分组排列的全部风格标签，点一下插入到合成文本里。 */
 function StyleTagPicker({ tags, onPick }: { tags: StyleTag[]; onPick: (tag: StyleTag) => void }) {
   const groups = useMemo(() => {
     const map = new Map<string, StyleTag[]>();
@@ -632,7 +1319,7 @@ function StyleTagPicker({ tags, onPick }: { tags: StyleTag[]; onPick: (tag: Styl
   }, [tags]);
 
   return (
-    <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+    <div className="space-y-2">
       {groups.map(([group, items]) => (
         <div key={group} className="flex gap-2">
           <span className="w-16 shrink-0 pt-1 text-xs leading-5 text-faint">{group}</span>
@@ -643,7 +1330,7 @@ function StyleTagPicker({ tags, onPick }: { tags: StyleTag[]; onPick: (tag: Styl
                 type="button"
                 onClick={() => onPick(tag)}
                 title={`插入 ${tag.text.trim()}`}
-                className="rounded-md border border-line bg-surface px-2 py-0.5 text-xs text-muted transition-colors hover:border-accent hover:text-accent focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none"
+                className="rounded-md border border-line bg-surface-2 px-2 py-0.5 text-xs text-muted transition-colors hover:border-accent hover:text-accent focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none"
               >
                 {tag.label}
               </button>
@@ -652,397 +1339,5 @@ function StyleTagPicker({ tags, onPick }: { tags: StyleTag[]; onPick: (tag: Styl
         </div>
       ))}
     </div>
-  );
-}
-
-function useMyFishModels(enabled: boolean) {
-  const task = useAsyncTask<FishModelPage>();
-  const { run } = task;
-
-  const reload = useCallback(() => {
-    if (enabled) void run(() => listMyFishModels(1));
-  }, [enabled, run]);
-
-  useEffect(() => {
-    reload();
-  }, [reload]);
-
-  return { ...task, reload };
-}
-
-/** 左栏的音色选择：MiMo 预置、我的音色，Fish 引擎下再加上我的 Fish 模型。 */
-function VoicePicker({
-  provider,
-  value,
-  onChange,
-  enabled,
-}: {
-  provider: ProviderId;
-  value: VoiceRef | null;
-  onChange: (voice: VoiceRef) => void;
-  /** 该引擎是否已配置密钥；没有配置时不去做需要联网的读取。 */
-  enabled: boolean;
-}) {
-  const store = useVoices();
-  const [query, setQuery] = useState('');
-  const keyword = query.trim().toLowerCase();
-  const fishModels = useMyFishModels(provider === 'fish' && enabled);
-
-  const local = store.voices.filter(
-    (voice) =>
-      !keyword ||
-      voice.name.toLowerCase().includes(keyword) ||
-      voice.description.toLowerCase().includes(keyword),
-  );
-  const presets = MIMO_PRESETS.filter(
-    (preset) => !keyword || preset.name.toLowerCase().includes(keyword) || preset.id.toLowerCase().includes(keyword),
-  );
-
-  return (
-    <Card className="space-y-4 p-4">
-      <div className="relative">
-        <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" aria-hidden />
-        <Input
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="搜索音色"
-          aria-label="搜索音色"
-          className="pl-9"
-        />
-      </div>
-
-      {provider === 'mimo' && (
-        <section className="space-y-2">
-          <SectionLabel>预置音色</SectionLabel>
-          <div className="grid grid-cols-3 gap-2">
-            {presets.map((preset) => {
-              const selected = value?.kind === 'preset' && value.id === preset.id;
-              return (
-                <button
-                  key={preset.id}
-                  type="button"
-                  aria-pressed={selected}
-                  onClick={() => onChange({ kind: 'preset', id: preset.id, name: preset.name })}
-                  className={cn(
-                    'rounded-lg border px-2 py-2 text-left transition-colors focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none',
-                    selected ? 'border-accent bg-accent-soft' : 'border-line hover:bg-surface-2',
-                  )}
-                >
-                  <span className="block truncate text-sm font-medium text-ink">{preset.name}</span>
-                  <span className="block truncate text-xs text-faint">
-                    {[preset.gender, preset.lang === 'zh' ? '中文' : '英文'].filter(Boolean).join(' · ') || '默认'}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      <section className="space-y-2">
-        <div className="flex items-center justify-between">
-          <SectionLabel>我的音色</SectionLabel>
-          <span className="text-xs tabular-nums text-faint">{store.voices.length} 个</span>
-        </div>
-        {store.error && <Alert tone="danger" title="无法读取音色库">{store.error}</Alert>}
-        {!store.loaded && !store.error && (
-          <p className="flex items-center gap-1.5 text-xs text-faint">
-            <Spinner />
-            正在读取…
-          </p>
-        )}
-        {store.loaded && !store.error && local.length === 0 && (
-          <EmptyState
-            className="px-3 py-5"
-            title={keyword ? '没有匹配的音色' : '还没有自己的音色'}
-            description="克隆一段音频样本，或用文字描述设计一个新音色。"
-            action={
-              <div className="flex gap-2">
-                <Button size="sm" icon={<Fingerprint className="size-3.5" aria-hidden />} onClick={() => navigate('clone')}>
-                  去克隆
-                </Button>
-                <Button size="sm" icon={<Sparkles className="size-3.5" aria-hidden />} onClick={() => navigate('design')}>
-                  去设计
-                </Button>
-              </div>
-            }
-          />
-        )}
-        <div className="space-y-2">
-          {local.map((voice) => {
-            const selected = value?.kind === voice.kind && value.id === voice.id;
-            return (
-              <button
-                key={voice.id}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => onChange({ kind: voice.kind, id: voice.id, name: voice.name })}
-                className={optionRow(selected)}
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-ink">{voice.name}</span>
-                  <span className="block truncate text-xs text-faint">
-                    {voice.kind === 'sample' ? '克隆样本' : '设计音色'} · {formatDuration(voice.durationMs)}
-                  </span>
-                </span>
-                {provider === 'fish' && (
-                  <Badge tone={voice.fishModelId ? 'success' : 'neutral'}>
-                    {voice.fishModelId ? '已建模' : '首次使用自动建模'}
-                  </Badge>
-                )}
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      {provider === 'fish' && (
-        <section className="space-y-2">
-          <div className="flex items-center justify-between">
-            <SectionLabel>我的 Fish 模型</SectionLabel>
-            <button
-              type="button"
-              onClick={() => navigate('voices', { tab: 'fish' })}
-              className="inline-flex items-center gap-0.5 text-xs text-accent hover:underline"
-            >
-              管理
-              <ArrowRight className="size-3" aria-hidden />
-            </button>
-          </div>
-          {fishModels.status === 'running' && (
-            <p className="flex items-center gap-1.5 text-xs text-faint">
-              <Spinner />
-              正在读取…
-            </p>
-          )}
-          {fishModels.status === 'error' && (
-            <Alert
-              tone="danger"
-              title="读取 Fish 模型失败"
-              action={
-                <Button size="sm" onClick={() => fishModels.reload()}>
-                  重试
-                </Button>
-              }
-            >
-              <span className="text-xs break-words">{describeError(fishModels.error).detail}</span>
-            </Alert>
-          )}
-          {fishModels.status === 'done' && fishModels.data?.items.length === 0 && (
-            <p className="text-xs leading-relaxed text-faint">
-              还没有 Fish 模型。选择“我的音色”合成时会自动创建，也可以去公开音色库挑选。
-            </p>
-          )}
-          {fishModels.data?.items.map((model) => (
-            <FishModelRow key={model._id} model={model} selected={value?.kind === 'fish-model' && value.id === model._id} onSelect={onChange} />
-          ))}
-          <button
-            type="button"
-            onClick={() => navigate('voices', { tab: 'public' })}
-            className="flex w-full items-center justify-center gap-1 rounded-lg border border-dashed border-line px-3 py-2 text-xs text-muted transition-colors hover:border-accent hover:text-accent focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none"
-          >
-            去公开音色库挑选
-            <ArrowRight className="size-3" aria-hidden />
-          </button>
-        </section>
-      )}
-    </Card>
-  );
-}
-
-function FishModelRow({
-  model,
-  selected,
-  onSelect,
-}: {
-  model: FishModel;
-  selected: boolean;
-  onSelect: (voice: VoiceRef) => void;
-}) {
-  const ready = model.state === 'trained';
-  return (
-    <button
-      type="button"
-      aria-pressed={selected}
-      disabled={!ready}
-      title={ready ? undefined : `模型状态：${model.state}`}
-      onClick={() => onSelect({ kind: 'fish-model', id: model._id, name: model.title })}
-      className={cn(optionRow(selected), !ready && 'opacity-50')}
-    >
-      <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium text-ink">{model.title}</span>
-        <span className="block truncate text-xs text-faint">{model.languages?.join(' / ') || '语言未知'}</span>
-      </span>
-      <Badge tone={ready ? 'success' : 'warning'}>{ready ? '可用' : model.state}</Badge>
-    </button>
-  );
-}
-
-function OutputSettings({
-  provider,
-  format,
-  onFormat,
-  mp3Bitrate,
-  onMp3Bitrate,
-  sampleRate,
-  onSampleRate,
-  speed,
-  onSpeed,
-  mimoSpeed,
-  onMimoSpeed,
-  fishModel,
-  onFishModel,
-}: {
-  provider: ProviderId;
-  format: AudioFormat;
-  onFormat: (format: AudioFormat) => void;
-  mp3Bitrate: Mp3Bitrate;
-  onMp3Bitrate: (bitrate: Mp3Bitrate) => void;
-  sampleRate: number;
-  onSampleRate: (rate: number) => void;
-  speed: number;
-  onSpeed: (speed: number) => void;
-  mimoSpeed: MimoSpeed;
-  onMimoSpeed: (speed: MimoSpeed) => void;
-  fishModel: string;
-  onFishModel: (model: string) => void;
-}) {
-  const modelOption = FISH_MODELS.find((item) => item.id === fishModel);
-  const sampleRates = sampleRatesFor(format);
-
-  return (
-    <Card className="space-y-4 p-4">
-      <SectionLabel>输出设置</SectionLabel>
-
-      <Field
-        label="格式"
-        hint={
-          format === 'pcm'
-            ? 'PCM 是不带容器的裸采样数据，只能下载，无法在线试听。'
-            : format === 'opus'
-              ? 'Opus 体积小，适合语音通话与流媒体。'
-              : undefined
-        }
-      >
-        <Segmented
-          fill
-          value={format}
-          onChange={onFormat}
-          options={AUDIO_FORMATS[provider].map((id) => ({ value: id, label: FORMAT_LABELS[id] }))}
-        />
-      </Field>
-
-      {provider === 'fish' && (
-        <>
-          <Field label="模型">
-            <Select value={fishModel} onChange={(event) => onFishModel(event.target.value)}>
-              {FISH_MODELS.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.label}
-                </option>
-              ))}
-              {!modelOption && <option value={fishModel}>{fishModel}（自定义）</option>}
-            </Select>
-          </Field>
-          {modelOption && <p className="-mt-2 text-xs leading-relaxed text-faint">{modelOption.note}</p>}
-
-          {format === 'mp3' && (
-            <Field label="MP3 码率">
-              <Select value={String(mp3Bitrate)} onChange={(event) => onMp3Bitrate(Number(event.target.value) as Mp3Bitrate)}>
-                {FISH_MP3_BITRATES.map((rate) => (
-                  <option key={rate} value={String(rate)}>
-                    {rate} kbps
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          )}
-
-          {sampleRates.length > 0 && (
-            <Field label="采样率">
-              <Select value={String(sampleRate)} onChange={(event) => onSampleRate(Number(event.target.value))}>
-                {sampleRates.map((rate) => (
-                  <option key={rate} value={String(rate)}>
-                    {rate / 1000} kHz
-                  </option>
-                ))}
-              </Select>
-            </Field>
-          )}
-
-          <Slider
-            label="语速"
-            value={speed}
-            min={0.5}
-            max={2}
-            step={0.05}
-            onChange={onSpeed}
-            format={(value) => `${value.toFixed(2)}×`}
-          />
-        </>
-      )}
-
-      {provider === 'mimo' && (
-        <Field label="语速" hint="MiMo 没有语速参数，这里会转换成一句文字指令附加到风格里。">
-          <Segmented
-            fill
-            value={mimoSpeed}
-            onChange={onMimoSpeed}
-            options={[
-              { value: 'slow', label: '慢' },
-              { value: 'normal', label: '正常' },
-              { value: 'fast', label: '快' },
-            ]}
-          />
-        </Field>
-      )}
-    </Card>
-  );
-}
-
-function RecentList({
-  entries,
-  loaded,
-  onSelect,
-}: {
-  entries: HistoryEntry[];
-  loaded: boolean;
-  onSelect: (entry: HistoryEntry) => void;
-}) {
-  return (
-    <Card className="p-4">
-      <div className="mb-2 flex items-center justify-between">
-        <SectionLabel>最近生成</SectionLabel>
-        <button
-          type="button"
-          onClick={() => navigate('history')}
-          className="inline-flex items-center gap-0.5 text-xs text-accent hover:underline"
-        >
-          全部
-          <ArrowRight className="size-3" aria-hidden />
-        </button>
-      </div>
-      {!loaded && <Spinner />}
-      {loaded && entries.length === 0 && <p className="text-xs text-faint">还没有生成记录。</p>}
-      <ul className="space-y-1">
-        {entries.map((entry) => (
-          <li key={entry.id}>
-            <button
-              type="button"
-              onClick={() => onSelect(entry)}
-              className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none"
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm text-ink">{truncate(entry.text, 28)}</span>
-                <span className="block truncate text-xs text-faint">
-                  {entry.voiceName} · {entry.durationMs > 0 ? formatDuration(entry.durationMs) : FORMAT_LABELS[entry.format]}
-                </span>
-              </span>
-              <ProviderBadge provider={entry.provider} />
-            </button>
-          </li>
-        ))}
-      </ul>
-    </Card>
   );
 }

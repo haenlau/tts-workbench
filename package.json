@@ -1,8 +1,8 @@
 {
   "name": "tts-workbench",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
-  "description": "TTS 工作台：同时接入小米 MiMo 与 Fish Audio 的语音合成 / 音色克隆 / 音色设计，部署在 Cloudflare Workers",
+  "description": "Air1 · AI 声音工作台：同时接入小米 MiMo 与 Fish Audio 的语音合成 / 音色克隆 / 音色设计，部署在 Cloudflare Workers",
   "type": "module",
   "engines": {
     "node": ">=22.12.0"

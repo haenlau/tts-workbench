@@ -1,33 +1,35 @@
 import { useEffect, useRef } from 'react';
-import { AudioWaveform, Fingerprint, History, Library, Moon, Settings, Sparkles, Sun } from 'lucide-react';
+import { LibraryBig, Mic, Moon, Settings, SquarePen, Sun, type LucideIcon } from 'lucide-react';
 import { setAccessState, useAccessStatus } from './api/access';
 import { loadEngineConfig, useEngineConfig, verifyAccess } from './api/config';
 import { AccessScreen } from './components/AccessScreen';
+import { Dock } from './components/Dock';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/Toast';
 import { Button, Spinner } from './components/ui';
 import { cn } from './lib/cn';
 import { setTheme, useTheme } from './lib/hooks';
 import { pageLabel, type PageId, useRoute } from './lib/router';
-import { ClonePage } from './pages/Clone';
-import { DesignPage } from './pages/Design';
 import { HistoryPage } from './pages/History';
 import { SettingsPage } from './pages/Settings';
 import { StudioPage } from './pages/Studio';
 import { VoicesPage } from './pages/Voices';
-import type { ProviderId } from './providers/types';
 import { useSettings } from './storage/settings';
 
-type NavIcon = typeof AudioWaveform;
-
-const NAV: Array<{ id: PageId; label: string; icon: NavIcon }> = [
-  { id: 'studio', label: '合成工作台', icon: AudioWaveform },
-  { id: 'voices', label: '音色库', icon: Library },
-  { id: 'clone', label: '音色克隆', icon: Fingerprint },
-  { id: 'design', label: '音色设计', icon: Sparkles },
-  { id: 'history', label: '历史记录', icon: History },
+const NAV: Array<{ id: PageId; label: string; icon: LucideIcon }> = [
+  { id: 'studio', label: '创作台', icon: SquarePen },
+  { id: 'voices', label: '音色中心', icon: Mic },
+  { id: 'history', label: '音频库', icon: LibraryBig },
   { id: 'settings', label: '设置', icon: Settings },
 ];
+
+const THEME_OPTIONS: Array<{ value: 'light' | 'dark'; label: string; icon: LucideIcon }> = [
+  { value: 'light', label: '浅色模式', icon: Sun },
+  { value: 'dark', label: '深色模式', icon: Moon },
+];
+
+const NAV_LINK =
+  'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none';
 
 export default function App() {
   return (
@@ -36,6 +38,23 @@ export default function App() {
         <Shell />
       </ToastProvider>
     </ErrorBoundary>
+  );
+}
+
+/** 品牌标记：琥珀到珊瑚渐变方块里的一组声波柱。 */
+function BrandMark({ className }: { className?: string }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        'flex shrink-0 items-center justify-center rounded-xl bg-linear-to-br from-accent to-mimo text-white',
+        className,
+      )}
+    >
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
+        <path d="M4 12h.01M8 8v8M12 5v14M16 9v6M20 12h.01" />
+      </svg>
+    </span>
   );
 }
 
@@ -114,9 +133,8 @@ function Shell() {
 function Splash() {
   return (
     <div className="flex min-h-full flex-col items-center justify-center gap-3 p-6">
-      <span className="flex size-12 items-center justify-center rounded-2xl bg-accent text-on-accent">
-        <AudioWaveform className="size-6" aria-hidden />
-      </span>
+      <BrandMark className="size-12" />
+      <p className="text-sm font-semibold text-ink">Air1</p>
       <p className="flex items-center gap-2 text-sm text-muted">
         <Spinner />
         正在启动…
@@ -148,10 +166,6 @@ function renderPage(page: PageId) {
   switch (page) {
     case 'voices':
       return <VoicesPage />;
-    case 'clone':
-      return <ClonePage />;
-    case 'design':
-      return <DesignPage />;
     case 'history':
       return <HistoryPage />;
     case 'settings':
@@ -163,47 +177,98 @@ function renderPage(page: PageId) {
 
 function Workbench() {
   const route = useRoute();
+  const isStudio = route.page === 'studio';
+
   return (
     <div className="flex h-full">
       <Sidebar page={route.page} />
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBar page={route.page} />
-        <main className="flex-1 overflow-y-auto">
-          <div className="mx-auto w-full max-w-[1600px] px-4 py-5 pb-24 sm:px-6 lg:px-8">
-            {/* key 绑定页面：某页崩溃后切走再切回，会得到一个干净的边界 */}
-            <ErrorBoundary key={route.page}>{renderPage(route.page)}</ErrorBoundary>
-          </div>
+        {/* 创作台自己管理滚动（写作区和右侧面板各滚各的），其它页面在这里统一滚动 */}
+        <main className={cn('min-h-0 flex-1', isStudio ? 'overflow-y-auto xl:overflow-hidden' : 'overflow-y-auto')}>
+          {isStudio ? (
+            <ErrorBoundary key="studio">
+              <StudioPage />
+            </ErrorBoundary>
+          ) : (
+            <div className="mx-auto w-full max-w-[1440px] px-5 py-6 sm:px-8">
+              {/* key 绑定页面：某页崩溃后切走再切回，会得到一个干净的边界 */}
+              <ErrorBoundary key={route.page}>{renderPage(route.page)}</ErrorBoundary>
+            </div>
+          )}
         </main>
+        {/* 播放器挂在外壳上而不是某个页面里，所以切换页面不会打断声音 */}
+        <Dock />
       </div>
     </div>
   );
 }
 
-function EngineChip({ provider, configured }: { provider: ProviderId; configured: boolean }) {
+/** 左下角的状态：两家引擎各配置了密钥算“就绪”。真正的连通性测试在设置页。 */
+function ApiStatus() {
+  const config = useEngineConfig().config;
+  const mimo = Boolean(config?.providers?.mimo?.configured);
+  const fish = Boolean(config?.providers?.fish?.configured);
+  const ready = Number(mimo) + Number(fish);
+  const summary = !config
+    ? 'API 连接中…'
+    : ready === 2
+      ? 'API 就绪 · 2/2'
+      : ready === 1
+        ? 'API 就绪 · 1/2'
+        : 'API 未配置 · 0/2';
+  const missing = [mimo ? null : 'MiMo 未配置密钥', fish ? null : 'Fish Audio 未配置密钥']
+    .filter((item) => item !== null)
+    .join('；');
+
   return (
-    <span
-      title={configured ? `${provider === 'mimo' ? 'MiMo' : 'Fish Audio'} 已配置密钥` : '尚未配置密钥'}
-      className="inline-flex items-center gap-1.5 rounded-full border border-line px-2.5 py-1 text-xs text-muted"
+    <div
+      title={missing || '两家引擎都已配置密钥'}
+      className="flex items-center justify-between rounded-lg bg-surface-2 px-3 py-2 text-xs"
     >
-      <span className={cn('size-1.5 rounded-full', configured ? 'bg-success' : 'bg-faint')} aria-hidden />
-      {provider === 'mimo' ? 'MiMo' : 'Fish'}
-    </span>
+      <span className="flex items-center gap-2 text-muted">
+        <span
+          className={cn('size-1.5 rounded-full', !config ? 'bg-faint' : ready === 2 ? 'bg-success' : ready === 1 ? 'bg-warning' : 'bg-danger')}
+          aria-hidden
+        />
+        {summary}
+      </span>
+      <span className="text-[11px] text-faint">MiMo · Fish</span>
+    </div>
+  );
+}
+
+function ThemeSwitch({ className }: { className?: string }) {
+  const theme = useTheme();
+  return (
+    <div className={cn('flex items-center gap-1', className)} role="group" aria-label="外观">
+      {THEME_OPTIONS.map((option) => (
+        <button
+          key={option.value}
+          type="button"
+          aria-label={option.label}
+          aria-pressed={theme === option.value}
+          onClick={() => setTheme(option.value)}
+          className={cn(
+            'flex size-8 items-center justify-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none',
+            theme === option.value ? 'bg-surface-3 text-ink' : 'text-faint hover:bg-surface-2 hover:text-ink',
+          )}
+        >
+          <option.icon className="size-4" aria-hidden />
+        </button>
+      ))}
+    </div>
   );
 }
 
 function Sidebar({ page }: { page: PageId }) {
-  const config = useEngineConfig().config;
-  const theme = useTheme();
-
   return (
-    <aside className="hidden w-56 shrink-0 flex-col border-r border-line bg-surface lg:flex">
+    <aside className="hidden w-52 shrink-0 flex-col border-r border-line bg-sidebar lg:flex">
       <a href="#/studio" className="flex items-center gap-2.5 px-5 py-5">
-        <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent text-on-accent">
-          <AudioWaveform className="size-5" aria-hidden />
-        </span>
+        <BrandMark className="size-8" />
         <span className="min-w-0">
-          <span className="block text-sm font-semibold text-ink">TTS 工作台</span>
-          <span className="block truncate text-xs text-faint">MiMo · Fish Audio</span>
+          <span className="block text-sm font-semibold tracking-tight text-ink">Air1</span>
+          <span className="block text-[11px] text-faint">AI 声音工作台</span>
         </span>
       </a>
 
@@ -214,9 +279,8 @@ function Sidebar({ page }: { page: PageId }) {
             href={`#/${item.id}`}
             aria-current={page === item.id ? 'page' : undefined}
             className={cn(
-              'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors',
-              'focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none',
-              page === item.id ? 'bg-accent-soft font-medium text-accent' : 'text-muted hover:bg-surface-2 hover:text-ink',
+              NAV_LINK,
+              page === item.id ? 'bg-surface-2 font-medium text-ink' : 'text-muted hover:bg-surface-2 hover:text-ink',
             )}
           >
             <item.icon className="size-4 shrink-0" aria-hidden />
@@ -225,61 +289,38 @@ function Sidebar({ page }: { page: PageId }) {
         ))}
       </nav>
 
-      <div className="space-y-3 border-t border-line px-4 py-4">
-        <ul className="space-y-1.5">
-          {(['mimo', 'fish'] as const).map((provider) => {
-            const configured = Boolean(config?.providers?.[provider]?.configured);
-            return (
-              <li key={provider} className="flex items-center gap-2 text-xs">
-                <span className={cn('size-2 rounded-full', configured ? 'bg-success' : 'bg-faint')} aria-hidden />
-                <span className="text-muted">{provider === 'mimo' ? 'MiMo' : 'Fish Audio'}</span>
-                <span className="ml-auto text-faint">{configured ? '已配置' : '未配置'}</span>
-              </li>
-            );
-          })}
-        </ul>
-        <button
-          type="button"
-          onClick={() => setTheme(theme === 'dark' ? 'light' : 'dark')}
-          className="flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm text-muted transition-colors hover:bg-surface-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none"
-        >
-          {theme === 'dark' ? <Sun className="size-4" aria-hidden /> : <Moon className="size-4" aria-hidden />}
-          {theme === 'dark' ? '切换到浅色' : '切换到深色'}
-        </button>
+      <div className="space-y-2 border-t border-line p-3">
+        <ApiStatus />
+        <ThemeSwitch className="justify-center" />
       </div>
     </aside>
   );
 }
 
+/** 窄屏下侧边栏隐藏，改为顶部一行：品牌、当前页面、主题，下面是横向导航。 */
 function TopBar({ page }: { page: PageId }) {
-  const config = useEngineConfig().config;
-  const mimoReady = Boolean(config?.providers?.mimo?.configured);
-  const fishReady = Boolean(config?.providers?.fish?.configured);
-
   return (
-    <header className="border-b border-line bg-surface">
-      <div className="flex items-center gap-3 px-4 py-3 sm:px-6 lg:px-8">
-        <a href="#/studio" className="flex size-8 shrink-0 items-center justify-center rounded-lg bg-accent text-on-accent lg:hidden" aria-label="TTS 工作台首页">
-          <AudioWaveform className="size-4" aria-hidden />
+    <header className="shrink-0 border-b border-line bg-sidebar lg:hidden">
+      <div className="flex items-center gap-3 px-4 py-2">
+        <a href="#/studio" className="flex items-center gap-2" aria-label="Air1 首页">
+          <BrandMark className="size-7" />
+          <span className="text-sm font-semibold text-ink">Air1</span>
         </a>
-        <h1 className="text-base font-semibold text-ink">{pageLabel(page)}</h1>
-        <div className="ml-auto flex items-center gap-2">
-          <EngineChip provider="mimo" configured={mimoReady} />
-          <EngineChip provider="fish" configured={fishReady} />
-        </div>
+        <span className="text-xs text-faint" aria-hidden>
+          /
+        </span>
+        <span className="text-sm text-muted">{pageLabel(page)}</span>
+        <ThemeSwitch className="ml-auto" />
       </div>
-
-      {/* 窄屏下侧边栏隐藏，改为顶部横向导航 */}
-      <nav className="flex gap-1 overflow-x-auto px-3 pb-2 lg:hidden" aria-label="主导航">
+      <nav className="flex gap-1 overflow-x-auto px-3 pb-2" aria-label="主导航">
         {NAV.map((item) => (
           <a
             key={item.id}
             href={`#/${item.id}`}
             aria-current={page === item.id ? 'page' : undefined}
             className={cn(
-              'inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm whitespace-nowrap transition-colors',
-              'focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none',
-              page === item.id ? 'bg-accent-soft font-medium text-accent' : 'text-muted hover:bg-surface-2 hover:text-ink',
+              'inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none',
+              page === item.id ? 'bg-surface-2 font-medium text-ink' : 'text-muted hover:bg-surface-2 hover:text-ink',
             )}
           >
             <item.icon className="size-4" aria-hidden />

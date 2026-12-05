@@ -42,6 +42,8 @@ export interface HistoryEntry {
   elapsedMs: number;
   sizeBytes: number;
   mime: string;
+  /** 星标。创作台里给 Take 点星会同步到这里；没有这个字段的旧记录视为未星标。 */
+  favorite?: boolean;
 }
 
 interface WorkbenchDB extends DBSchema {

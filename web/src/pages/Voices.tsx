@@ -1,116 +1,211 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import {
-  ArrowRight,
-  Fingerprint,
-  Library,
-  Pencil,
-  Play,
-  RefreshCw,
-  Search,
-  Server,
-  Sparkles,
-  Trash2,
-  Volume2,
-} from 'lucide-react';
+import { ArrowRight, Library, Pencil, Pause, Play, RefreshCw, Search, Server, Sparkles, Trash2 } from 'lucide-react';
 import { useEngineConfig } from '../api/config';
-import { AudioPlayer } from '../components/AudioPlayer';
-import { useSamplePlayer } from '../components/Audition';
+import { playTrack, togglePlay, usePlayer } from '../audio/player';
 import { ConfirmDialog, Dialog } from '../components/Dialog';
 import { ErrorBar } from '../components/ErrorBar';
 import { useToast } from '../components/Toast';
-import {
-  Alert,
-  Badge,
-  Button,
-  Card,
-  EmptyState,
-  Field,
-  IconButton,
-  Input,
-  Spinner,
-  Tabs,
-  Textarea,
-} from '../components/ui';
+import { VoiceOrb } from '../components/VoiceOrb';
+import { previewTrackId, useVoicePreview } from '../components/voicePreview';
+import { Alert, Badge, Button, Card, EmptyState, Field, IconButton, Input, Segmented, Spinner, Tabs, Textarea } from '../components/ui';
 import { cn } from '../lib/cn';
 import { describeError } from '../lib/errors';
-import { formatBytes, formatCount, formatDateTime, formatDuration, parseServerTime, safeFileName } from '../lib/format';
+import { formatBytes, formatCount, formatDateTime, formatDuration, parseServerTime } from '../lib/format';
 import { useDebouncedValue } from '../lib/hooks';
 import { navigate, useRoute } from '../lib/router';
-import { deleteFishModel, fishAdapter, listMyFishModels, searchPublicFishModels, type FishModel, type FishModelPage } from '../providers/fish';
-import { mimoAdapter } from '../providers/mimo';
-import { FISH_SAMPLE_TEXT, MIMO_PRESETS, mimoSampleSentence } from '../providers/presets';
+import { deleteFishModel, listMyFishModels, searchPublicFishModels, type FishModel, type FishModelPage } from '../providers/fish';
+import { MIMO_PRESETS } from '../providers/presets';
+import type { VoiceRef } from '../providers/types';
 import type { LocalVoice } from '../storage/db';
-import { getVoiceAudio, patchVoice, removeVoice, useVoices } from '../storage/voices';
+import { patchVoice, removeVoice, useVoices } from '../storage/voices';
+import { ClonePanel } from './Clone';
+import { DesignPanel } from './Design';
 
-type TabId = 'mimo' | 'mine' | 'fish' | 'public';
+type TabId = 'discover' | 'clone' | 'design';
+type DiscoverSub = 'presets' | 'public';
 
-const TAB_IDS: TabId[] = ['mimo', 'mine', 'fish', 'public'];
+interface View {
+  tab: TabId;
+  sub: DiscoverSub;
+}
 
-const isTabId = (value: string | null): value is TabId => value !== null && (TAB_IDS as string[]).includes(value);
+const TABS: Array<{ id: TabId; label: string }> = [
+  { id: 'discover', label: '发现音色' },
+  { id: 'clone', label: '我的克隆' },
+  { id: 'design', label: 'AI 设计' },
+];
+
+/**
+ * 解析地址参数。旧版把 MiMo 预置 / 我的音色 / Fish 模型 / 公开音色库做成四个分页，
+ * 这些旧地址（#/voices?tab=…）现在也都要能打开。
+ */
+function resolveView(params: URLSearchParams | null): View {
+  const tab = params?.get('tab');
+  if (tab === 'clone' || tab === 'mine' || tab === 'fish') return { tab: 'clone', sub: 'presets' };
+  if (tab === 'design') return { tab: 'design', sub: 'presets' };
+  if (tab === 'public') return { tab: 'discover', sub: 'public' };
+  return { tab: 'discover', sub: params?.get('sub') === 'public' ? 'public' : 'presets' };
+}
 
 export function VoicesPage() {
   const route = useRoute();
   const store = useVoices();
-  const [tab, setTab] = useState<TabId>(() => {
-    const param = route.params.get('tab');
-    return isTabId(param) ? param : 'mimo';
-  });
+  const [view, setView] = useState<View>(() => resolveView(route.page === 'voices' ? route.params : null));
 
-  // 其它页面通过 #/voices?tab=… 指定打开哪个分页
+  // 站内其它位置通过 #/voices?tab=… 指定打开哪个分页
   useEffect(() => {
-    if (route.page !== 'voices') return;
-    const param = route.params.get('tab');
-    if (isTabId(param)) setTab(param);
+    if (route.page === 'voices') setView(resolveView(route.params));
   }, [route]);
 
+  // 分页写进地址，刷新后还停在同一页
+  const openTab = (tab: TabId) => navigate('voices', { tab });
+  const openSub = (sub: DiscoverSub) => navigate('voices', { tab: 'discover', sub });
+
   return (
-    <div className="space-y-4">
-      <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
-        <div className="min-w-0">
-          <h2 className="text-sm font-medium text-ink">音色库</h2>
-          <p className="mt-0.5 text-xs leading-relaxed text-faint">
-            MiMo 预置音色、你自己克隆和设计的音色，以及 Fish 的模型与公开音色库。同一个本地音色可以在两家引擎上使用。
-          </p>
-        </div>
-        <div className="flex gap-2">
-          <Button icon={<Fingerprint className="size-4" aria-hidden />} onClick={() => navigate('clone')}>
-            克隆音色
-          </Button>
-          <Button icon={<Sparkles className="size-4" aria-hidden />} onClick={() => navigate('design')}>
-            设计音色
-          </Button>
-        </div>
-      </Card>
+    <div className="space-y-5">
+      <header>
+        <h2 className="text-base font-semibold text-ink">音色中心</h2>
+        <p className="mt-1 text-sm text-faint">
+          挑一个现成的音色，克隆你自己的声音，或者用一句话设计一个新音色。克隆和设计出来的音色在两家引擎上通用。
+        </p>
+      </header>
 
       <Tabs
-        tabs={[
-          { id: 'mimo', label: 'MiMo 预置' },
-          { id: 'mine', label: '我的音色', count: store.voices.length },
-          { id: 'fish', label: 'Fish 模型' },
-          { id: 'public', label: '公开音色库' },
-        ]}
-        value={tab}
-        onChange={setTab}
+        tabs={TABS.map((tab) => (tab.id === 'clone' ? { ...tab, count: store.voices.length } : tab))}
+        value={view.tab}
+        onChange={openTab}
       />
 
-      {tab === 'mimo' && <PresetTab />}
-      {tab === 'mine' && <MineTab />}
-      {tab === 'fish' && <FishModelsTab />}
-      {tab === 'public' && <PublicLibraryTab />}
+      {view.tab === 'discover' && (
+        <div className="space-y-4">
+          <Segmented
+            value={view.sub}
+            onChange={openSub}
+            options={[
+              { value: 'presets', label: 'MiMo 预置音色' },
+              { value: 'public', label: 'Fish 公开音色库' },
+            ]}
+          />
+          {view.sub === 'presets' ? <PresetSection /> : <PublicLibrarySection />}
+        </div>
+      )}
+      {view.tab === 'clone' && <CloneTab />}
+      {view.tab === 'design' && <DesignPanel />}
     </div>
   );
 }
 
-/** 试听按钮只在对应引擎配好密钥时可用；同一时刻只加载一条。 */
-function auditionDisabled(player: Player, key: string, configured: boolean): boolean {
-  return !configured || (player.loadingKey !== null && player.loadingKey !== key);
+function SectionHeading({ title, description }: { title: string; description: string }) {
+  return (
+    <div>
+      <h3 className="text-sm font-semibold text-ink">{title}</h3>
+      <p className="mt-0.5 text-xs leading-relaxed text-faint">{description}</p>
+    </div>
+  );
 }
 
-// ------------------------------------------------------------------ MiMo 预置音色
+/** 把一个音色的试听按钮和全局播放器连起来：正在放的就是它时显示成暂停。 */
+function AuditionButton({
+  preview,
+  voice,
+  disabled = false,
+  title,
+  label = '试听',
+}: {
+  preview: ReturnType<typeof useVoicePreview>;
+  voice: VoiceRef;
+  disabled?: boolean;
+  title?: string;
+  label?: string;
+}) {
+  const id = previewTrackId(voice);
+  const active = preview.playingId === id;
+  return (
+    <Button
+      size="sm"
+      icon={active ? <Pause className="size-3.5 fill-current" aria-hidden /> : <Play className="size-3.5" aria-hidden />}
+      loading={preview.loadingId === id}
+      // 同一时刻只合成一条试听
+      disabled={disabled || (preview.loadingId !== null && preview.loadingId !== id)}
+      title={title}
+      onClick={() => void preview.toggle(voice)}
+    >
+      {active ? '暂停' : label}
+    </Button>
+  );
+}
 
-function PresetTab() {
+/** 公开音色库的音色自带示例音频，直接在播放器里放，不消耗额度。 */
+function SampleButton({ model }: { model: FishModel }) {
+  const { currentId, playing } = usePlayer();
+  const trackId = `fish-sample:${model._id}`;
+  const url = model.samples?.[0]?.audio;
+  const active = currentId === trackId;
+
+  return (
+    <Button
+      size="sm"
+      icon={active && playing ? <Pause className="size-3.5 fill-current" aria-hidden /> : <Play className="size-3.5" aria-hidden />}
+      disabled={!url}
+      title={url ? '播放这个音色自带的示例音频' : '这个音色没有示例音频'}
+      onClick={() => {
+        if (!url) return;
+        if (active) {
+          togglePlay();
+          return;
+        }
+        playTrack({ id: trackId, title: model.title, subtitle: 'Fish Audio · 公开音色库示例', provider: 'fish', url });
+      }}
+    >
+      {active && playing ? '暂停' : '试听'}
+    </Button>
+  );
+}
+
+function ModelCard({
+  name,
+  seed,
+  meta,
+  description,
+  tags,
+  actions,
+}: {
+  name: string;
+  seed: string;
+  meta: string[];
+  description?: string;
+  tags?: string[];
+  actions: ReactNode;
+}) {
+  return (
+    <Card className="space-y-3 p-4">
+      <div className="flex items-start gap-3">
+        <VoiceOrb seed={seed} size={44} />
+        <div className="min-w-0">
+          <p className="truncate text-base font-semibold text-ink" title={name}>
+            {name}
+          </p>
+          {meta.length > 0 && <p className="mt-0.5 truncate text-xs text-faint">{meta.join(' · ')}</p>}
+        </div>
+      </div>
+      {description && <p className="line-clamp-3 text-xs leading-relaxed break-words text-muted">{description}</p>}
+      {tags && tags.length > 0 && (
+        <div className="flex flex-wrap gap-1">
+          {tags.slice(0, 6).map((tag) => (
+            <Badge key={tag}>{tag}</Badge>
+          ))}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">{actions}</div>
+    </Card>
+  );
+}
+
+// ------------------------------------------------------------------ 发现音色
+
+function PresetSection() {
   const config = useEngineConfig().config;
-  const player = useSamplePlayer<string>();
+  const preview = useVoicePreview();
   const configured = Boolean(config?.providers?.mimo?.configured);
 
   return (
@@ -120,86 +215,81 @@ function PresetTab() {
           预置音色可以浏览，但试听和合成都需要可用的 MiMo 密钥。
         </Alert>
       )}
-      {player.error !== null && player.loadingKey === null && <ErrorBar error={player.error} />}
+      {preview.error !== null && preview.loadingId === null && <ErrorBar error={preview.error} />}
 
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-        {MIMO_PRESETS.map((preset) => (
-          <Card key={preset.id} className="space-y-3 p-4">
-            <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0">
-                <p className="text-base font-semibold text-ink">{preset.name}</p>
-                <p className="truncate text-xs text-faint">Voice ID：{preset.id}</p>
-              </div>
-              <Badge>{[preset.gender, preset.lang === 'zh' ? '中文' : '英文'].filter(Boolean).join(' · ') || '默认'}</Badge>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                icon={<Play className="size-3.5" aria-hidden />}
-                loading={player.loadingKey === preset.id}
-                disabled={auditionDisabled(player, preset.id, configured)}
-                title={configured ? '合成一句示例（消耗合成额度）' : 'MiMo 尚未配置密钥'}
-                onClick={() =>
-                  void player.load(preset.id, (signal) =>
-                    mimoAdapter
-                      .synthesize(
-                        { kind: 'preset', id: preset.id, name: preset.name },
-                        mimoSampleSentence(preset),
-                        { format: 'mp3', signal },
-                      )
-                      .then((outcome) => outcome.audio),
-                  )
-                }
-              >
-                试听
-              </Button>
-              <Button
-                size="sm"
-                variant="primary"
-                icon={<ArrowRight className="size-3.5" aria-hidden />}
-                onClick={() => navigate('studio', { provider: 'mimo', kind: 'preset', id: preset.id, name: preset.name })}
-              >
-                用于合成
-              </Button>
-            </div>
-            {player.current?.key === preset.id && <AudioPlayer src={player.current.src} />}
-          </Card>
-        ))}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+        {MIMO_PRESETS.map((preset) => {
+          const voice: VoiceRef = { kind: 'preset', id: preset.id, name: preset.name };
+          return (
+            <ModelCard
+              key={preset.id}
+              name={preset.name}
+              seed={`preset:${preset.id}`}
+              meta={[[preset.gender, preset.lang === 'zh' ? '中文' : '英文'].filter(Boolean).join(' · ') || '默认音色', '仅 MiMo']}
+              actions={
+                <>
+                  <AuditionButton
+                    preview={preview}
+                    voice={voice}
+                    disabled={!configured}
+                    title={configured ? '用一句示例文本实时合成（消耗合成额度）' : 'MiMo 尚未配置密钥'}
+                  />
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    icon={<ArrowRight className="size-3.5" aria-hidden />}
+                    onClick={() => navigate('studio', { provider: 'mimo', kind: 'preset', id: preset.id, name: preset.name })}
+                  >
+                    用于合成
+                  </Button>
+                </>
+              }
+            />
+          );
+        })}
       </div>
     </div>
   );
 }
 
-// ------------------------------------------------------------------ 我的音色
+// ------------------------------------------------------------------ 我的克隆
 
-function MineTab() {
+function CloneTab() {
+  return (
+    <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_minmax(0,400px)]">
+      <section className="min-w-0 space-y-8">
+        <div className="space-y-3">
+          <SectionHeading title="我的音色" description="克隆和设计出来的音色保存在这台浏览器里，两家引擎都能用。" />
+          <MineSection />
+        </div>
+        <div className="space-y-3">
+          <SectionHeading
+            title="我的 Fish 模型"
+            description="存在你的 Fish 账号下。“我的音色”第一次在 Fish 上使用时自动创建的模型，也会出现在这里。"
+          />
+          <FishModelsSection />
+        </div>
+      </section>
+      <aside className="min-w-0">
+        <ClonePanel />
+      </aside>
+    </div>
+  );
+}
+
+function MineSection() {
   const store = useVoices();
   const toast = useToast();
-  const [expandedId, setExpandedId] = useState<string | null>(null);
-  const [sample, setSample] = useState<Blob | null>(null);
+  const preview = useVoicePreview();
   const [editing, setEditing] = useState<LocalVoice | null>(null);
   const [deleting, setDeleting] = useState<LocalVoice | null>(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
-
-  // 展开某个音色时才去 IndexedDB 取它的样本音频
-  useEffect(() => {
-    let cancelled = false;
-    setSample(null);
-    if (!expandedId) return;
-    void getVoiceAudio(expandedId).then((blob) => {
-      if (!cancelled) setSample(blob ?? null);
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [expandedId]);
 
   const confirmDelete = async () => {
     if (!deleting) return;
     setDeletingBusy(true);
     try {
       await removeVoice(deleting.id);
-      if (expandedId === deleting.id) setExpandedId(null);
       toast.success(`已删除音色「${deleting.name}」`);
       setDeleting(null);
     } catch (err) {
@@ -224,30 +314,26 @@ function MineTab() {
           title="还没有自己的音色"
           description="上传一段音频样本克隆出你的声音，或者用文字描述设计一个全新的音色。"
           action={
-            <div className="flex gap-2">
-              <Button variant="primary" icon={<Fingerprint className="size-4" aria-hidden />} onClick={() => navigate('clone')}>
-                克隆音色
-              </Button>
-              <Button icon={<Sparkles className="size-4" aria-hidden />} onClick={() => navigate('design')}>
-                设计音色
-              </Button>
-            </div>
+            <Button variant="ghost" icon={<Sparkles className="size-4" aria-hidden />} onClick={() => navigate('voices', { tab: 'design' })}>
+              去 AI 设计
+            </Button>
           }
         />
       )}
 
-      <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
         {store.voices.map((voice) => {
-          const expanded = expandedId === voice.id;
+          const voiceRef: VoiceRef = { kind: voice.kind, id: voice.id, name: voice.name, fishModelId: voice.fishModelId };
           return (
             <Card key={voice.id} className="space-y-3 p-4">
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
+              <div className="flex items-start gap-3">
+                <VoiceOrb seed={`${voice.kind}:${voice.id}`} size={44} glow />
+                <div className="min-w-0 flex-1">
                   <p className="truncate text-base font-semibold text-ink" title={voice.name}>
                     {voice.name}
                   </p>
-                  <p className="mt-0.5 text-xs text-faint">
-                    {voice.kind === 'sample' ? '克隆样本' : '设计音色'} ·{' '}
+                  <p className="mt-0.5 truncate text-xs text-faint">
+                    {voice.kind === 'sample' ? '克隆音色' : '设计音色'} ·{' '}
                     {voice.durationMs > 0 ? formatDuration(voice.durationMs) : '—'} · {voice.audioFormat.toUpperCase()} ·{' '}
                     {formatBytes(voice.sizeBytes)}
                   </p>
@@ -269,44 +355,20 @@ function MineTab() {
               )}
 
               <Badge tone={voice.fishModelId ? 'success' : 'neutral'}>
-                {voice.fishModelId ? 'Fish 已建模' : 'Fish 未建模（首次使用时自动创建）'}
+                {voice.fishModelId ? 'Fish 已建模' : 'Fish 首次使用时自动建模'}
               </Badge>
 
               <div className="flex flex-wrap gap-2">
-                <Button
-                  size="sm"
-                  icon={<Volume2 className="size-3.5" aria-hidden />}
-                  onClick={() => setExpandedId(expanded ? null : voice.id)}
-                >
-                  {expanded ? '收起样本' : '试听样本'}
-                </Button>
+                <AuditionButton preview={preview} voice={voiceRef} label="试听样本" title="播放保存的样本音频" />
                 <Button
                   size="sm"
                   variant="primary"
                   icon={<ArrowRight className="size-3.5" aria-hidden />}
-                  onClick={() => navigate('studio', { provider: 'mimo', kind: voice.kind, id: voice.id })}
+                  onClick={() => navigate('studio', { kind: voice.kind, id: voice.id })}
                 >
-                  用 MiMo 合成
-                </Button>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  icon={<ArrowRight className="size-3.5" aria-hidden />}
-                  onClick={() => navigate('studio', { provider: 'fish', kind: voice.kind, id: voice.id })}
-                >
-                  用 Fish 合成
+                  用于合成
                 </Button>
               </div>
-
-              {expanded &&
-                (sample ? (
-                  <AudioPlayer src={sample} filename={`${safeFileName(voice.name)}.${voice.audioFormat}`} />
-                ) : (
-                  <p className="flex items-center gap-1.5 text-xs text-faint">
-                    <Spinner />
-                    正在读取样本…
-                  </p>
-                ))}
             </Card>
           );
         })}
@@ -318,7 +380,7 @@ function MineTab() {
         title="删除音色"
         message={
           deleting
-            ? `确定删除「${deleting.name}」吗？样本音频会从这台浏览器里移除；已经创建的 Fish 模型不受影响，可以在“Fish 模型”分页里单独删除。`
+            ? `确定删除「${deleting.name}」吗？样本音频会从这台浏览器里移除；已经创建的 Fish 模型不受影响，可以在下方的“我的 Fish 模型”里单独删除。`
             : ''
         }
         confirmLabel="删除"
@@ -470,63 +532,23 @@ function usePagedModels(fetchPage: (page: number) => Promise<FishModelPage>, ena
   };
 }
 
-type Player = ReturnType<typeof useSamplePlayer<string>>;
-
-function ModelCard({
-  model,
-  player,
-  actions,
-}: {
-  model: FishModel;
-  player: Player;
-  actions: ReactNode;
-}) {
+/** 卡片标题下的一行来源信息。withDate 为 true 时带上创建时间（自己的模型才有意义）。 */
+function modelMeta(model: FishModel, withDate: boolean): string[] {
   const created = parseServerTime(model.created_at);
-  const meta = [
+  return [
     model.author?.nickname,
-    created !== null ? formatDateTime(created) : '',
+    withDate && created !== null ? formatDateTime(created) : '',
     model.languages?.length ? model.languages.join(' / ') : '',
     typeof model.task_count === 'number' ? `使用 ${formatCount(model.task_count)} 次` : '',
-  ].filter(Boolean);
-
-  return (
-    <Card className="space-y-3 p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-base font-semibold break-words text-ink">{model.title}</p>
-          {meta.length > 0 && <p className="mt-0.5 text-xs text-faint">{meta.join(' · ')}</p>}
-        </div>
-        {model.state !== 'trained' && <Badge tone="warning">{model.state}</Badge>}
-      </div>
-      {model.description && (
-        <p className="line-clamp-3 text-xs leading-relaxed break-words text-muted">{model.description}</p>
-      )}
-      {model.tags && model.tags.length > 0 && (
-        <div className="flex flex-wrap gap-1">
-          {model.tags.slice(0, 8).map((tag) => (
-            <Badge key={tag}>{tag}</Badge>
-          ))}
-        </div>
-      )}
-      <div className="flex flex-wrap gap-2">{actions}</div>
-      {player.current?.key === model._id && <AudioPlayer src={player.current.src} />}
-    </Card>
-  );
+  ].filter((item): item is string => item !== undefined && item !== '');
 }
 
-/** 用一段固定文字在 Fish 上合成，听这个模型的真实效果。 */
-function fishModelAudition(model: FishModel, signal: AbortSignal): Promise<Blob> {
-  return fishAdapter
-    .synthesize({ kind: 'fish-model', id: model._id, name: model.title }, FISH_SAMPLE_TEXT, { format: 'mp3', signal })
-    .then((outcome) => outcome.audio);
-}
-
-function FishModelsTab() {
+function FishModelsSection() {
   const config = useEngineConfig().config;
-  const configured = Boolean(config?.providers?.fish?.configured);
   const store = useVoices();
   const toast = useToast();
-  const player = useSamplePlayer<string>();
+  const preview = useVoicePreview();
+  const configured = Boolean(config?.providers?.fish?.configured);
   const models = usePagedModels(useCallback((page: number) => listMyFishModels(page), []), configured);
   const [deleting, setDeleting] = useState<FishModel | null>(null);
   const [deletingBusy, setDeletingBusy] = useState(false);
@@ -558,14 +580,13 @@ function FishModelsTab() {
         </Alert>
       )}
 
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-xs text-faint">这里的模型存在你的 Fish 账号下。“我的音色”第一次在 Fish 上使用时自动创建的模型也会出现在这里。</p>
-        {configured && (
+      {configured && (
+        <div className="flex justify-end">
           <IconButton label="刷新" disabled={models.status === 'running'} onClick={() => void models.refresh()}>
             <RefreshCw className={cn('size-4', models.status === 'running' && 'animate-spin')} aria-hidden />
           </IconButton>
-        )}
-      </div>
+        </div>
+      )}
 
       {models.status === 'running' && models.items.length === 0 && (
         <p className="flex items-center gap-1.5 text-xs text-faint">
@@ -578,50 +599,48 @@ function FishModelsTab() {
         <EmptyState
           icon={<Server className="size-5" aria-hidden />}
           title="还没有 Fish 模型"
-          description="在“克隆音色”里保存一个样本后点“立即创建 Fish 模型”，或者直接在工作台里用本地音色合成（会自动建模）。也可以到公开音色库挑选现成的。"
-          action={<Button onClick={() => navigate('voices', { tab: 'public' })}>去公开音色库</Button>}
+          description="用“我的音色”里的克隆音色在 Fish 上合成时会自动建模，也可以到公开音色库挑选现成的。"
+          action={<Button onClick={() => navigate('voices', { tab: 'discover', sub: 'public' })}>去公开音色库</Button>}
         />
       )}
 
       <div className="grid gap-3 lg:grid-cols-2">
-        {models.items.map((model) => (
-          <ModelCard
-            key={model._id}
-            model={model}
-            player={player}
-            actions={
-              <>
-                <Button
-                  size="sm"
-                  icon={<Play className="size-3.5" aria-hidden />}
-                  loading={player.loadingKey === model._id}
-                  disabled={model.state !== 'trained' || auditionDisabled(player, model._id, configured)}
-                  onClick={() => void player.load(model._id, (signal) => fishModelAudition(model, signal))}
-                >
-                  试听
-                </Button>
-                <Button
-                  size="sm"
-                  variant="primary"
-                  icon={<ArrowRight className="size-3.5" aria-hidden />}
-                  disabled={model.state !== 'trained'}
-                  onClick={() => navigate('studio', { provider: 'fish', kind: 'fish-model', id: model._id, name: model.title })}
-                >
-                  用于合成
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="hover:text-danger"
-                  icon={<Trash2 className="size-3.5" aria-hidden />}
-                  onClick={() => setDeleting(model)}
-                >
-                  删除
-                </Button>
-              </>
-            }
-          />
-        ))}
+        {models.items.map((model) => {
+          const ready = model.state === 'trained';
+          const voice: VoiceRef = { kind: 'fish-model', id: model._id, name: model.title };
+          return (
+            <ModelCard
+              key={model._id}
+              name={model.title}
+              seed={`fish-model:${model._id}`}
+              meta={modelMeta(model, true)}
+              description={model.description}
+              tags={model.tags}
+              actions={
+                <>
+                  <AuditionButton
+                    preview={preview}
+                    voice={voice}
+                    disabled={!ready}
+                    title={ready ? '用一句示例文本实时合成（消耗合成额度）' : `模型状态：${model.state}`}
+                  />
+                  <Button
+                    size="sm"
+                    variant="primary"
+                    icon={<ArrowRight className="size-3.5" aria-hidden />}
+                    disabled={!ready}
+                    onClick={() => navigate('studio', { provider: 'fish', kind: 'fish-model', id: model._id, name: model.title })}
+                  >
+                    用于合成
+                  </Button>
+                  <Button size="sm" variant="ghost" className="hover:text-danger" icon={<Trash2 className="size-3.5" aria-hidden />} onClick={() => setDeleting(model)}>
+                    删除
+                  </Button>
+                </>
+              }
+            />
+          );
+        })}
       </div>
 
       {models.status === 'done' && models.hasMore && (
@@ -650,12 +669,11 @@ function FishModelsTab() {
 
 // ------------------------------------------------------------------ 公开音色库
 
-function PublicLibraryTab() {
+function PublicLibrarySection() {
   const config = useEngineConfig().config;
-  const configured = Boolean(config?.providers?.fish?.configured);
-  const player = useSamplePlayer<string>();
   const [keyword, setKeyword] = useState('');
   const query = useDebouncedValue(keyword.trim(), 350);
+  const configured = Boolean(config?.providers?.fish?.configured);
   const models = usePagedModels(useCallback((page: number) => searchPublicFishModels(query, page), [query]), configured);
 
   return (
@@ -689,40 +707,30 @@ function PublicLibraryTab() {
       )}
 
       <div className="grid gap-3 lg:grid-cols-2">
-        {models.items.map((model) => {
-          const sampleUrl = model.samples?.[0]?.audio;
-          return (
-            <ModelCard
-              key={model._id}
-              model={model}
-              player={player}
-              actions={
-                <>
-                  <Button
-                    size="sm"
-                    icon={<Play className="size-3.5" aria-hidden />}
-                    disabled={!sampleUrl}
-                    title={sampleUrl ? '播放官方示例音频' : '这个音色没有示例音频'}
-                    onClick={() => {
-                      if (sampleUrl) player.show(model._id, sampleUrl);
-                    }}
-                  >
-                    试听
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="primary"
-                    icon={<ArrowRight className="size-3.5" aria-hidden />}
-                    disabled={model.state !== 'trained'}
-                    onClick={() => navigate('studio', { provider: 'fish', kind: 'fish-model', id: model._id, name: model.title })}
-                  >
-                    用于合成
-                  </Button>
-                </>
-              }
-            />
-          );
-        })}
+        {models.items.map((model) => (
+          <ModelCard
+            key={model._id}
+            name={model.title}
+            seed={`fish-model:${model._id}`}
+            meta={modelMeta(model, false)}
+            description={model.description}
+            tags={model.tags}
+            actions={
+              <>
+                <SampleButton model={model} />
+                <Button
+                  size="sm"
+                  variant="primary"
+                  icon={<ArrowRight className="size-3.5" aria-hidden />}
+                  disabled={model.state !== 'trained'}
+                  onClick={() => navigate('studio', { provider: 'fish', kind: 'fish-model', id: model._id, name: model.title })}
+                >
+                  用于合成
+                </Button>
+              </>
+            }
+          />
+        ))}
       </div>
 
       {models.status === 'done' && models.hasMore && (
