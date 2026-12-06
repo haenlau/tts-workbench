@@ -77,8 +77,8 @@ export function VoicesPage() {
   return (
     <div className="space-y-5">
       <header>
-        <h2 className="text-base font-semibold text-ink">音色库</h2>
-        <p className="mt-1 text-sm text-faint">
+        <h2 className="type-page-title text-[24px] leading-tight text-ink">音色库</h2>
+        <p className="mt-1.5 text-sm leading-relaxed text-faint">
           挑一个现成的音色，克隆你自己的声音，或者用一句话设计一个新音色。克隆和设计出来的音色在两家引擎上通用。
         </p>
       </header>
@@ -111,7 +111,7 @@ export function VoicesPage() {
 function SectionHeading({ title, description }: { title: string; description: string }) {
   return (
     <div>
-      <h3 className="text-sm font-semibold text-ink">{title}</h3>
+      <h3 className="type-section-title text-[16px] text-ink">{title}</h3>
       <p className="mt-0.5 text-xs leading-relaxed text-faint">{description}</p>
     </div>
   );

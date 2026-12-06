@@ -33,8 +33,8 @@ export function SettingsPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-5">
       <header>
-        <h2 className="text-base font-semibold text-ink">设置</h2>
-        <p className="mt-1 text-sm text-faint">引擎、访问码、默认参数和本地数据。密钥只在服务端，这里能改的都是这台浏览器自己的偏好。</p>
+        <h2 className="type-page-title text-[24px] leading-tight text-ink">设置</h2>
+        <p className="mt-1.5 text-sm leading-relaxed text-faint">引擎、访问码、默认参数和本地数据。密钥只在服务端，这里能改的都是这台浏览器自己的偏好。</p>
       </header>
 
       <Section
@@ -105,7 +105,7 @@ function Section({ title, description, children }: { title: string; description?
 function SectionHeading({ title, description }: { title: string; description?: string }) {
   return (
     <div className="mb-4">
-      <h2 className="text-base font-semibold text-ink">{title}</h2>
+      <h2 className="type-section-title text-[17px] text-ink">{title}</h2>
       {description && <p className="mt-1 text-xs leading-relaxed text-faint">{description}</p>}
     </div>
   );
@@ -354,7 +354,7 @@ function ThemeSection() {
         })}
       />
       <p className="text-xs leading-relaxed text-faint">
-        墨水是深色液态玻璃空间配纸色文字，纸张是柔和浅色玻璃配墨色文字，整体克制单色。写作区保持宋体高对比阅读体验。选择只记在这台浏览器里，默认墨水。
+        晴光（默认）是日光液态玻璃主方向，标题与写作区采用人文衬线书卷排版；夜幕是暗透声学母带室，切换为精密几何标题、现代提词无衬线与等宽技术读数，并配有克制的中性环境光与透光层级。选择只记在这台浏览器里。
       </p>
     </div>
   );

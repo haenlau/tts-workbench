@@ -114,7 +114,7 @@ function ExportMenu({ track }: { track: Playable }) {
 function ClockText(): ReactNode {
   const { timeMs, durationMs } = usePlayerClock();
   return (
-    <span className="tabular-nums">
+    <span className="type-meta">
       {formatClock(timeMs)} / {formatClock(durationMs)}
     </span>
   );
@@ -139,8 +139,8 @@ export function Dock() {
   return (
     <div className="relative z-20 shrink-0 px-3 pb-3 sm:px-4 sm:pb-3.5">
       <GlassCard
-        tint={0.76}
-        blur={8}
+        tint={0.54}
+        blur={6}
         optics={FLOAT_GLASS_OPTICS}
         className="rounded-[24px] text-ink"
       >

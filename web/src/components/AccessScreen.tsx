@@ -26,8 +26,8 @@ export function AccessScreen({
   return (
     <div className="flex min-h-full items-center justify-center p-6">
       <GlassCard
-        tint={0.76}
-        blur={9}
+        tint={0.56}
+        blur={7}
         optics={FLOAT_GLASS_OPTICS}
         className="w-full max-w-sm animate-dialog-in rounded-[30px] p-7 text-ink"
       >
@@ -35,7 +35,7 @@ export function AccessScreen({
           <div className="mx-auto flex size-12 items-center justify-center rounded-2xl border border-line bg-surface-2 text-accent">
             <KeyRound className="size-6" aria-hidden />
           </div>
-          <h1 className="mt-4 text-center text-lg font-semibold text-ink">Air1 · 需要访问码</h1>
+          <h1 className="type-page-title mt-4 text-center text-xl text-ink">Air1 · 需要访问码</h1>
           <p className="mt-1.5 text-center text-sm leading-relaxed text-muted">
             这个声音工作台使用站主内置的引擎密钥，请输入访问码后继续。
           </p>

@@ -123,7 +123,7 @@ function Splash() {
   return (
     <div className="flex min-h-full flex-col items-center justify-center gap-3 p-6">
       <BrandMark className="size-14" />
-      <p className="text-sm font-semibold text-ink">Air1</p>
+      <p className="type-brand text-xl text-ink">Air1</p>
       <p className="flex items-center gap-2 text-sm text-muted">
         <Spinner />
         正在启动…
@@ -136,12 +136,12 @@ function BootError({ message, onRetry }: { message: string | null; onRetry: () =
   return (
     <div className="flex min-h-full items-center justify-center p-6">
       <GlassCard
-        tint={0.76}
-        blur={9}
+        tint={0.54}
+        blur={7}
         optics={FLOAT_GLASS_OPTICS}
         className="w-full max-w-md rounded-[28px] p-6 text-ink"
       >
-        <h1 className="text-base font-semibold text-ink">无法连接到工作台服务</h1>
+        <h1 className="type-section-title text-lg text-ink">无法连接到工作台服务</h1>
         <p className="mt-2 text-sm leading-relaxed break-words text-muted">
           读取 /api/config 失败{message ? `：${message}` : '。'}
         </p>
@@ -299,17 +299,17 @@ function ThemeToggle({ className }: { className?: string }) {
 function Sidebar({ page }: { page: PageId }) {
   return (
     <GlassCard
-      tint={0.76}
-      blur={9}
+      tint={0.6}
+      blur={7}
       optics={SHELL_GLASS_OPTICS}
       className="hidden w-56 shrink-0 flex-col rounded-[26px] text-ink lg:flex"
     >
       <aside className="flex h-full flex-col">
-        <a href="#/studio" className="flex items-center gap-2.5 px-5 py-5">
+        <a href="#/studio" className="flex items-center gap-3 px-5 py-5">
           <BrandMark className="size-8" />
           <span className="min-w-0">
-            <span className="block text-sm font-semibold tracking-tight text-ink">Air1</span>
-            <span className="block text-[11px] text-faint">AI 声音工作台</span>
+            <span className="type-brand block text-[19px] leading-none text-ink">Air1</span>
+            <span className="type-eyebrow mt-1 block text-faint">AI 声音工作台</span>
           </span>
         </a>
 
@@ -352,21 +352,21 @@ function TopBar({ page }: { page: PageId }) {
   return (
     <div className="shrink-0 px-2.5 pt-2.5 lg:hidden">
       <GlassCard
-        tint={0.78}
-        blur={8}
+        tint={0.62}
+        blur={7}
         optics={SHELL_GLASS_OPTICS}
         className="rounded-[22px] text-ink"
       >
         <header>
-          <div className="flex items-center gap-3 px-4 py-2.5">
+          <div className="flex items-center gap-2.5 px-4 py-2.5">
             <a href="#/studio" className="flex items-center gap-2" aria-label="Air1 首页">
               <BrandMark className="size-7" />
-              <span className="text-sm font-semibold text-ink">Air1</span>
+              <span className="type-brand text-[17px] leading-none text-ink">Air1</span>
             </a>
             <span className="text-xs text-faint" aria-hidden>
               /
             </span>
-            <span className="text-sm text-muted">{pageLabel(page)}</span>
+            <span className="type-section-title text-sm text-muted">{pageLabel(page)}</span>
             <ThemeToggle className="ml-auto" />
           </div>
           <nav className="grid grid-cols-4 gap-1 px-2.5 pb-2.5" aria-label="主导航">

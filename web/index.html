@@ -1,20 +1,27 @@
 <!doctype html>
-<html lang="zh-CN" class="dark">
+<html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <!-- 网站图标：🎧 emoji（Fluent Emoji）垫在深色底板上。SVG 给现代浏览器，PNG 兜底并用于手机主屏幕；改图标后把 v 换掉，浏览器对图标缓存很凶 -->
+    <!-- 网站图标：🎧 emoji（Fluent Emoji）垫在深色底板上。SVG 给现代浏览器，PNG 兜底并用于手机主屏幕 -->
     <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png?v=3" />
     <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png?v=3" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=3" />
     <title>Air1 · AI 声音工作台</title>
+    <!-- 亮色（晴光人文出版感）与暗色（夜幕精密声学室）两套字体，display=swap 保证无网络或离线时立即回退到系统字体不阻塞渲染 -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400..600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@400;500;600;700&display=swap"
+    />
     <script>
-      // 首屏前确定外观，避免闪烁。默认是墨水（深色），只有明确选过纸张（浅色）才用纸张。
+      // 首屏前确定外观，避免闪烁。默认是亮色「晴光」液态玻璃主方向，只有明确选过暗色「夜幕」才启用 .dark。
       (function () {
         try {
           var saved = localStorage.getItem('tsw.theme');
-          document.documentElement.classList.toggle('dark', saved !== 'light');
+          document.documentElement.classList.toggle('dark', saved === 'dark');
         } catch (e) {}
       })();
     </script>

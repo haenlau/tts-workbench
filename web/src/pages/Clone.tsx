@@ -169,7 +169,7 @@ export function ClonePanel() {
     <div className="space-y-4">
       <Card glass className="space-y-3 rounded-[24px] p-4 sm:p-5">
         <div>
-          <h3 className="text-sm font-semibold text-ink">克隆一个新音色</h3>
+          <h3 className="type-section-title text-[16px] text-ink">克隆一个新音色</h3>
           <p className="mt-0.5 text-xs leading-relaxed text-faint">上传一段干净的人声，保存后就能在两家引擎上使用。</p>
         </div>
         <div

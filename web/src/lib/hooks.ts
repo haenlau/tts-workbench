@@ -88,19 +88,19 @@ export function useDismiss(open: boolean, ref: RefObject<HTMLElement | null>, on
   }, [open, ref, onDismiss]);
 }
 
-/** 主题只取 light / dark 两种，界面上分别叫「纸张」和「墨水」。没有手动选择时默认墨水。 */
+/** 主题只取 light / dark 两种，界面上分别叫「晴光」和「夜幕」。默认以亮色「晴光」作为液态玻璃主方向。 */
 export type Theme = 'light' | 'dark';
 
 /** 两种外观的名字和一句话说明。侧边栏的按钮（悬停提示）和设置页共用，名字只写在这一处。 */
 export const THEME_META: Record<Theme, { label: string; hint: string }> = {
-  light: { label: '纸张', hint: '米白纸面配墨色文字' },
-  dark: { label: '墨水', hint: '墨黑底配纸色文字' },
+  light: { label: '晴光', hint: '日光液态玻璃与人文书卷排版' },
+  dark: { label: '夜幕', hint: '暗透声学玻璃与精密控制室排版' },
 };
 
-/** 外观按钮的排列顺序：默认的那个排在前面。 */
-export const THEME_ORDER: Array<Theme> = ['dark', 'light'];
+/** 外观按钮的排列顺序：默认的亮色主方向排在前面。 */
+export const THEME_ORDER: Array<Theme> = ['light', 'dark'];
 
-/** 外观的图标：月亮是墨水，太阳是纸张。图标有单独出现的时候（侧边栏的开关只有一个图标），所以用一眼能认的月亮 / 太阳，不按字面画成墨滴和纸页。 */
+/** 外观的图标：太阳是晴光，月亮是夜幕。 */
 export const THEME_ICONS: Record<Theme, LucideIcon> = { light: Sun, dark: Moon };
 
 const THEME_KEY = 'tsw.theme';
@@ -120,8 +120,8 @@ function subscribeTheme(callback: () => void): () => void {
 
 export function useTheme(): Theme {
   const stored = useSyncExternalStore(subscribeTheme, readStoredTheme, () => null);
-  // 只有明确选过「纸张」才用纸张，其它情况（未选择、读不到）一律墨水
-  return stored === 'light' ? 'light' : 'dark';
+  // 只有明确选过「夜幕」才用暗色，其它情况（未选择、读不到）一律默认亮色「晴光」
+  return stored === 'dark' ? 'dark' : 'light';
 }
 
 export function setTheme(theme: Theme): void {

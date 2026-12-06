@@ -180,7 +180,7 @@ export function DesignPanel() {
   return (
     <div className="space-y-5">
       <header>
-        <h3 className="text-sm font-semibold text-ink">AI 音色设计</h3>
+        <h3 className="type-section-title text-[16px] text-ink">AI 音色设计</h3>
         <p className="mt-0.5 text-xs leading-relaxed text-faint">
           写下你想要的声音，引擎会生成对应的音色并朗读一段试听。满意的结果保存后，在 MiMo 和 Fish 上都能使用。
         </p>

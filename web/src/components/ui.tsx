@@ -22,39 +22,39 @@ import { GlassSelect, type GlassSelectOption } from './liquid-glass/glass-select
 
 // ------------------------------------------------------------------ 玻璃材质预设（仅通过官方 props 传入）
 
-/** 面板/壳层玻璃光学参数：保持正文清晰可读，同时在边缘保留克制的折射与细高光边线。 */
+/** 面板/壳层玻璃光学参数：亮色为晶莹日光通透玻璃（主方向），暗色为有环境光透光层级的深灰蓝玻璃。 */
 export const SHELL_GLASS_OPTICS: GlassOptics = {
   borderColor: '#ffffff',
-  borderAlpha: 0.42,
-  borderWidth: 0.9,
-  outlineColor: '#1b1814',
-  outlineAlpha: 0.08,
+  borderAlpha: 0.85,
+  borderWidth: 1.05,
+  outlineColor: '#1a1815',
+  outlineAlpha: 0.1,
   outlineWidth: 0.5,
   dark: {
-    tintColor: '#16171b',
-    tint: 0.62,
+    tintColor: '#1b1f29',
+    tint: 0.5,
     borderColor: '#ffffff',
-    borderAlpha: 0.28,
+    borderAlpha: 0.44,
     outlineColor: '#000000',
-    outlineAlpha: 0.22,
+    outlineAlpha: 0.34,
   },
 };
 
-/** 浮层/操作栏玻璃光学参数：更通透，突出前后景深与下方声波/内容的折射。 */
+/** 浮层/操作栏玻璃光学参数：更高透光度与明亮高光边，突出前后景深与底部声波曲线的真实折射。 */
 export const FLOAT_GLASS_OPTICS: GlassOptics = {
   borderColor: '#ffffff',
-  borderAlpha: 0.52,
-  borderWidth: 1,
-  outlineColor: '#1b1814',
-  outlineAlpha: 0.09,
+  borderAlpha: 0.92,
+  borderWidth: 1.15,
+  outlineColor: '#1a1815',
+  outlineAlpha: 0.11,
   outlineWidth: 0.5,
   dark: {
-    tintColor: '#191b20',
-    tint: 0.54,
+    tintColor: '#202532',
+    tint: 0.42,
     borderColor: '#ffffff',
-    borderAlpha: 0.36,
+    borderAlpha: 0.52,
     outlineColor: '#000000',
-    outlineAlpha: 0.25,
+    outlineAlpha: 0.36,
   },
 };
 
@@ -193,7 +193,7 @@ export function Field({
       {(label || footer) && (
         <div className="flex items-baseline justify-between gap-3">
           {label && <span className="text-sm font-medium text-ink">{label}</span>}
-          {footer && <span className="text-xs tabular-nums text-faint">{footer}</span>}
+          {footer && <span className="type-meta text-xs text-faint">{footer}</span>}
         </div>
       )}
       {children}
@@ -283,8 +283,8 @@ export function Slider({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between text-sm">
-        <span className="text-muted">{label}</span>
-        <span className="tabular-nums text-ink">{format ? format(value) : value}</span>
+        <span className="type-eyebrow text-muted">{label}</span>
+        <span className="type-meta text-xs font-medium text-ink">{format ? format(value) : value}</span>
       </div>
       <div className="px-0.5 py-0.5">
         <RangeSlider
@@ -395,7 +395,7 @@ export function Segmented<T extends string>({
             onClick={() => onChange(option.value)}
             className={cn(
               'relative inline-flex items-center justify-center rounded-full font-medium whitespace-nowrap transition-colors duration-200 select-none',
-              compact ? 'h-7 px-2 text-xs sm:h-8 sm:px-3 sm:text-sm' : 'h-8 px-3.5 text-sm',
+              compact ? 'h-7 px-1.5 text-[11px] sm:h-8 sm:px-3 sm:text-sm' : 'h-8 px-3.5 text-sm',
               '[[data-glass-moving]_&]:transition-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40',
               fill && 'min-w-0 flex-1',
               selected
@@ -432,7 +432,7 @@ export function Card({
   if (glass) {
     return (
       <GlassCard
-        tint={0.78}
+        tint={0.62}
         blur={7}
         optics={SHELL_GLASS_OPTICS}
         className={cn('rounded-2xl text-ink', className)}
@@ -445,7 +445,7 @@ export function Card({
   return (
     <div
       className={cn(
-        'rounded-2xl border border-line bg-surface shadow-sm ring-1 ring-inset ring-white/[0.04]',
+        'rounded-2xl border border-line bg-surface shadow-sm ring-1 ring-inset ring-white/45 dark:ring-white/[0.07]',
         className,
       )}
       {...rest}
@@ -457,7 +457,7 @@ export function Card({
 
 export function SectionLabel({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <p className={cn('text-xs font-semibold tracking-wide text-faint uppercase', className)}>{children}</p>
+    <p className={cn('type-eyebrow font-semibold text-faint', className)}>{children}</p>
   );
 }
 

@@ -276,12 +276,12 @@ export function StudioPage() {
 
   return (
     <div className="flex min-h-full flex-col gap-3 p-2.5 sm:p-3 xl:h-full xl:flex-row xl:overflow-hidden xl:p-0">
-      {/* 中央静谧写作空间：保持编辑区的稳定与高对比阅读体验 */}
-      <section className="flex min-h-0 min-w-0 flex-1 flex-col rounded-[26px] border border-line bg-surface/55 ring-1 ring-inset ring-white/[0.04] xl:overflow-y-auto">
-        <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-line px-5 sm:px-7">
-          <h2 className="text-sm font-semibold tracking-tight text-ink">创作台</h2>
-          <div className="flex items-center gap-4 text-xs tabular-nums text-muted">
-            <span>
+      {/* 中央静谧写作空间：亮色呈书卷稿纸气质，暗色呈精密提词台气质，始终保持稳定与高对比阅读体验 */}
+      <section className="flex min-h-0 min-w-0 flex-1 flex-col rounded-[26px] border border-line bg-surface/65 ring-1 ring-inset ring-white/55 dark:bg-surface/55 dark:ring-white/[0.08] xl:overflow-y-auto">
+        <header className="flex h-15 shrink-0 items-center justify-between gap-4 border-b border-line px-5 sm:px-8">
+          <h2 className="type-page-title text-[20px] leading-none text-ink">创作台</h2>
+          <div className="flex items-center gap-4 text-xs text-muted">
+            <span className="type-meta">
               {charCount} 字 · {formatEstimate(estimateSpeechMs(text))}
             </span>
             <button
@@ -296,7 +296,7 @@ export function StudioPage() {
           </div>
         </header>
 
-        <div className="flex min-h-[340px] flex-1 flex-col px-5 pt-5 pb-4 sm:px-7 sm:pt-6">
+        <div className="flex min-h-[340px] flex-1 flex-col px-5 pt-6 pb-4 sm:px-8 sm:pt-7">
           <textarea
             ref={textRef}
             value={text}
@@ -305,7 +305,7 @@ export function StudioPage() {
             placeholder={`输入要转换成语音的文案，按 ${modKey} + Enter 生成…`}
             aria-label="合成文本"
             spellCheck={false}
-            className="min-h-[220px] w-full flex-1 resize-none bg-transparent font-serif text-[18px] leading-[1.88] text-ink outline-none placeholder:text-faint"
+            className="type-editor min-h-[220px] w-full flex-1 resize-none bg-transparent text-ink outline-none placeholder:text-faint"
           />
 
           {provider === 'mimo' && text.length > 1000 && (
@@ -333,8 +333,8 @@ export function StudioPage() {
           {/* 悬浮液态玻璃操作栏：真实 WebGL2 玻璃折射下方声波底景 */}
           <div className="relative mt-4 shrink-0">
             <GlassCard
-              tint={0.76}
-              blur={9}
+              tint={0.5}
+              blur={6}
               optics={FLOAT_GLASS_OPTICS}
               className="rounded-[24px] p-2.5 text-ink"
             >
@@ -470,13 +470,13 @@ export function StudioPage() {
 
       {/* 右侧液态玻璃声音配置面板 */}
       <GlassCard
-        tint={0.78}
-        blur={9}
+        tint={0.6}
+        blur={7}
         optics={SHELL_GLASS_OPTICS}
         className="flex shrink-0 flex-col rounded-[26px] text-ink xl:h-full xl:w-[356px]"
       >
         <aside className="flex h-full min-h-0 flex-col">
-          <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-line px-4">
+          <div className="flex h-15 shrink-0 items-center justify-between gap-3 border-b border-line px-4">
             <div
               role="tablist"
               data-glass-host=""
@@ -512,7 +512,7 @@ export function StudioPage() {
                 );
               })}
             </div>
-            <span className="rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-[11px] tabular-nums text-muted">
+            <span className="type-meta rounded-full border border-line bg-surface-2 px-2.5 py-0.5 text-[11px] text-muted">
               {formatBadge}
             </span>
           </div>
@@ -553,16 +553,7 @@ export function StudioPage() {
                 )}
 
                 <div>
-                  <div className="mb-2 flex items-center justify-between">
-                    <span className="text-xs font-medium text-muted">当前音色</span>
-                    <button
-                      type="button"
-                      onClick={() => setPickerOpen(true)}
-                      className="text-xs font-medium text-accent hover:underline focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none"
-                    >
-                      更换音色 →
-                    </button>
-                  </div>
+                  <PanelLabel label="当前音色" />
                   <VoiceCard
                     voice={voice}
                     tags={voice ? voiceTags(voice, voiceStore.voices) : []}
@@ -658,7 +649,7 @@ export function StudioPage() {
 function PanelLabel({ label, aside }: { label: string; aside?: ReactNode }) {
   return (
     <div className="mb-2 flex items-center justify-between gap-2">
-      <span className="text-xs font-medium text-muted">{label}</span>
+      <span className="type-eyebrow font-medium text-muted">{label}</span>
       {aside && <span className="text-[11px] text-faint">{aside}</span>}
     </div>
   );
@@ -1049,8 +1040,8 @@ function TakesList({
     <section className="max-h-[42%] shrink-0 overflow-y-auto border-t border-line px-5 py-4 sm:px-7" aria-label="本次生成">
       <div className="mb-2.5 flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <span className="text-xs font-semibold tracking-wide text-muted">本次生成 (Takes)</span>
-          <span className="rounded-full bg-surface-2 px-2 py-0.5 text-[11px] tabular-nums text-faint">{takes.length}</span>
+          <span className="type-eyebrow font-semibold text-muted">本次生成 (Takes)</span>
+          <span className="type-meta rounded-full bg-surface-2 px-2 py-0.5 text-[11px] text-faint">{takes.length}</span>
         </div>
         <div className="flex items-center gap-3 text-[11px] text-faint">
           <span className="hidden sm:inline">
@@ -1140,7 +1131,7 @@ function TakeRow({
         <div className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
           <span
             className={cn(
-              'justify-self-start rounded-full px-2.5 py-0.5 text-xs font-semibold tabular-nums',
+              'type-meta justify-self-start rounded-full px-2.5 py-0.5 text-xs font-semibold',
               active ? 'bg-cta text-on-cta' : 'bg-surface-2 text-muted',
             )}
           >

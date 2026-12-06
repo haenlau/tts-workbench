@@ -124,8 +124,8 @@ export function HistoryPage() {
     <div className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-ink">素材库</h2>
-          <p className="mt-1 text-sm text-faint">
+          <h2 className="type-page-title text-[24px] leading-tight text-ink">素材库</h2>
+          <p className="mt-1.5 text-sm leading-relaxed text-faint">
             创作台里生成的音频会自动保存在这台浏览器里，可以随时回听、下载，或把参数带回创作台。
           </p>
         </div>

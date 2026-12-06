@@ -3,101 +3,138 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Air1 · 安静的液态玻璃声学空间。
- * 保留「墨水（暗夜玻璃）」与「纸张（晨光玻璃）」双主题，整套界面坚持克制的黑白灰单色基调：
- * 仅状态提示使用低饱和语义色（朱红 / 淡绿 / 赭石），文字与编辑区始终高对比、易扫读；
- * 导航、配置面板、浮层、弹窗、播放器外壳与核心交互控件交由 Liquid Glass UI 的 WebGL2 引擎绘制真实折射。
+ * Air1 · 双气质液态玻璃声学空间
+ *
+ * 1. 亮色「晴光」（液态玻璃主方向）：
+ *    日光画廊 × 出版级稿台气质。
+ *    标题与正文编辑区采用温润书卷衬线（Newsreader / 宋体），控件采用舒展的人文无衬线（Plus Jakarta Sans），
+ *    清透白昼玻璃配高光亮边，让光线与声波纹理在边缘自然弯折。
+ *
+ * 2. 暗色「夜幕」（暗透声学母带室）：
+ *    精密声学仪器 × 现代控制室气质。
+ *    标题切换为利落几何无衬线（Space Grotesk），界面与提词编辑区采用冷静精准的瑞士无衬线（Inter），
+ *    参数、码率、时长、Take 编号全部转为等宽技术读数（JetBrains Mono），
+ *    配合充足的中性环境光漫反射与多层暗透玻璃，兼具景深与工程秩序感。
  */
 :root {
   color-scheme: light;
-  --bg: #ece9e2;
-  --sidebar: rgba(247, 245, 240, 0.78);
-  --surface: rgba(252, 250, 246, 0.82);
-  --surface-2: rgba(235, 231, 223, 0.78);
-  --surface-3: rgba(224, 219, 209, 0.88);
-  --line: rgba(31, 27, 22, 0.1);
-  --line-strong: rgba(31, 27, 22, 0.21);
-  --selection: rgba(31, 27, 22, 0.14);
-  --wave-idle: rgba(31, 27, 22, 0.2);
-  --ink: #1b1814;
-  --muted: #585249;
-  --faint: #7d766a;
-  --accent: #1b1814;
+  --bg: #efece6;
+  --sidebar: rgba(250, 248, 244, 0.72);
+  --surface: rgba(253, 252, 249, 0.74);
+  --surface-2: rgba(235, 231, 223, 0.72);
+  --surface-3: rgba(223, 218, 208, 0.84);
+  --line: rgba(28, 25, 20, 0.095);
+  --line-strong: rgba(28, 25, 20, 0.2);
+  --selection: rgba(28, 25, 20, 0.13);
+  --wave-idle: rgba(28, 25, 20, 0.19);
+  --ink: #1a1815;
+  --muted: #57524a;
+  --faint: #7c7569;
+  --accent: #1a1815;
   --accent-strong: #000000;
-  --accent-soft: rgba(226, 221, 212, 0.72);
-  --on-accent: #f8f6f0;
-  --cta: #1f1b16;
-  --on-cta: #f8f6f0;
+  --accent-soft: rgba(226, 221, 212, 0.74);
+  --on-accent: #faf8f4;
+  --cta: #1c1916;
+  --on-cta: #faf8f4;
   --danger: #a53d2c;
-  --danger-soft: rgba(246, 229, 224, 0.86);
-  --success: #35664a;
-  --success-soft: rgba(225, 239, 231, 0.86);
-  --warning: #8a5a17;
-  --warning-soft: rgba(246, 237, 220, 0.86);
-  /* 两家引擎不带彩色，靠形状区分：Fish 实心，MiMo 描边空心 */
-  --fish: #1b1814;
-  --fish-soft: #1b1814;
-  --on-fish: #f8f6f0;
-  --mimo: #1b1814;
+  --danger-soft: rgba(246, 229, 224, 0.88);
+  --success: #316447;
+  --success-soft: rgba(224, 240, 231, 0.88);
+  --warning: #885915;
+  --warning-soft: rgba(247, 238, 220, 0.88);
+  --fish: #1a1815;
+  --fish-soft: #1a1815;
+  --on-fish: #faf8f4;
+  --mimo: #1a1815;
   --mimo-soft: transparent;
-  /* 声纹球用的五档墨色：0 最淡，4 最浓 */
   --wash-0: #cfc9bb;
   --wash-1: #a9a294;
   --wash-2: #7c7568;
   --wash-3: #4a453c;
   --wash-4: #1f1b16;
-  --elevation: rgba(27, 24, 20, 0.16);
-  --glass-rim: rgba(255, 255, 255, 0.75);
-  --grain: none;
+  --elevation: rgba(27, 24, 20, 0.14);
+  --glass-rim: rgba(255, 255, 255, 0.86);
+
+  /* 亮色「晴光」排版气质：人文出版 × 书卷稿纸 */
+  --font-ui: "Plus Jakarta Sans", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", "Noto Sans SC", system-ui,
+    -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Newsreader", "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", "STSong", Georgia, serif;
+  --font-editor: "Newsreader", "Bookerly", "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", "STSong", "SimSun",
+    Georgia, serif;
+  --font-meta: "Plus Jakarta Sans", "PingFang SC", "HarmonyOS Sans SC", system-ui, sans-serif;
+  --display-weight: 500;
+  --display-tracking: -0.024em;
+  --ui-tracking: 0em;
+  --label-tracking: 0.02em;
+  --label-size: 12px;
+  --label-transform: none;
+  --meta-tracking: 0.015em;
+  --editor-size: 19px;
+  --editor-leading: 1.94;
+  --editor-tracking: 0.005em;
 }
 
 .dark {
   color-scheme: dark;
-  --bg: #090a0c;
-  --sidebar: rgba(20, 21, 25, 0.74);
-  --surface: rgba(22, 23, 28, 0.76);
-  --surface-2: rgba(32, 34, 40, 0.74);
-  --surface-3: rgba(45, 48, 56, 0.82);
-  --line: rgba(240, 238, 232, 0.095);
-  --line-strong: rgba(240, 238, 232, 0.2);
-  --selection: rgba(235, 232, 224, 0.22);
-  --wave-idle: rgba(235, 232, 224, 0.2);
-  --ink: #f0ede6;
-  --muted: #a9a59c;
-  --faint: #7b7770;
-  --accent: #f0ede6;
+  --bg: #0e1015;
+  --sidebar: rgba(24, 27, 34, 0.64);
+  --surface: rgba(26, 29, 37, 0.66);
+  --surface-2: rgba(36, 40, 50, 0.68);
+  --surface-3: rgba(50, 56, 68, 0.78);
+  --line: rgba(236, 240, 248, 0.115);
+  --line-strong: rgba(236, 240, 248, 0.24);
+  --selection: rgba(235, 238, 246, 0.22);
+  --wave-idle: rgba(235, 238, 246, 0.22);
+  --ink: #f2f1ec;
+  --muted: #b0b3ba;
+  --faint: #81858f;
+  --accent: #f2f1ec;
   --accent-strong: #ffffff;
-  --accent-soft: rgba(46, 48, 54, 0.72);
-  --on-accent: #0d0e10;
-  --cta: #ebe7de;
-  --on-cta: #111214;
-  --danger: #e48571;
-  --danger-soft: rgba(56, 30, 27, 0.78);
-  --success: #8ec1a4;
-  --success-soft: rgba(26, 45, 36, 0.78);
-  --warning: #d7ad60;
-  --warning-soft: rgba(50, 41, 24, 0.78);
-  --fish: #f0ede6;
-  --fish-soft: #f0ede6;
-  --on-fish: #111214;
-  --mimo: #f0ede6;
+  --accent-soft: rgba(46, 51, 63, 0.76);
+  --on-accent: #101217;
+  --cta: #efeee9;
+  --on-cta: #111318;
+  --danger: #e88974;
+  --danger-soft: rgba(62, 33, 30, 0.8);
+  --success: #8ec5a7;
+  --success-soft: rgba(28, 49, 40, 0.8);
+  --warning: #dcb365;
+  --warning-soft: rgba(56, 46, 27, 0.8);
+  --fish: #f2f1ec;
+  --fish-soft: #f2f1ec;
+  --on-fish: #111318;
+  --mimo: #f2f1ec;
   --mimo-soft: transparent;
-  --wash-0: #3d3c39;
-  --wash-1: #5d5b55;
-  --wash-2: #8a877e;
-  --wash-3: #b9b5aa;
-  --wash-4: #ece8df;
-  --elevation: rgba(0, 0, 0, 0.58);
-  --glass-rim: rgba(255, 255, 255, 0.14);
-  --grain: none;
+  --wash-0: #464952;
+  --wash-1: #676b76;
+  --wash-2: #9397a2;
+  --wash-3: #c2c5ce;
+  --wash-4: #f0efe9;
+  --elevation: rgba(0, 0, 0, 0.56);
+  --glass-rim: rgba(255, 255, 255, 0.2);
+
+  /* 暗色「夜幕」排版气质：精密声学控制室 × 现代瑞士网格 */
+  --font-ui: "Inter", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system,
+    "Segoe UI", sans-serif;
+  --font-display: "Space Grotesk", "Inter", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --font-editor: "Inter", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --font-meta: "JetBrains Mono", "Cascadia Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --display-weight: 600;
+  --display-tracking: -0.022em;
+  --ui-tracking: -0.008em;
+  --label-tracking: 0.08em;
+  --label-size: 11px;
+  --label-transform: uppercase;
+  --meta-tracking: 0.03em;
+  --editor-size: 17.5px;
+  --editor-leading: 1.82;
+  --editor-tracking: 0.012em;
 }
 
 @theme inline {
-  --font-sans: "Inter", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system,
-    "Segoe UI", sans-serif;
-  /* 书宋体，只给“读的正文”用（创作台的写作区） */
-  --font-serif: "Bookerly", Georgia, "Source Han Serif SC", "Noto Serif CJK SC", "Noto Serif SC", "Songti SC", "STSong",
-    "SimSun", serif;
+  --font-sans: var(--font-ui);
+  --font-serif: var(--font-display);
+  --font-mono: "JetBrains Mono", "Cascadia Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --color-bg: var(--bg);
   --color-sidebar: var(--sidebar);
   --color-surface: var(--surface);
@@ -133,6 +170,45 @@
   --animate-fade-in: fade-in 160ms ease-out;
   --animate-toast-in: toast-in 180ms ease-out;
   --animate-dialog-in: dialog-in 160ms ease-out;
+}
+
+/* 主题感知排版角色工具类：同一套结构在亮/暗主题呈现截然不同的字族、字重、字距与节奏 */
+.type-brand {
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  letter-spacing: var(--display-tracking);
+}
+
+.type-page-title {
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  letter-spacing: var(--display-tracking);
+}
+
+.type-section-title {
+  font-family: var(--font-display);
+  font-weight: var(--display-weight);
+  letter-spacing: var(--display-tracking);
+}
+
+.type-eyebrow {
+  font-family: var(--font-meta);
+  font-size: var(--label-size);
+  letter-spacing: var(--label-tracking);
+  text-transform: var(--label-transform);
+}
+
+.type-meta {
+  font-family: var(--font-meta);
+  letter-spacing: var(--meta-tracking);
+  font-variant-numeric: tabular-nums;
+}
+
+.type-editor {
+  font-family: var(--font-editor);
+  font-size: var(--editor-size);
+  line-height: var(--editor-leading);
+  letter-spacing: var(--editor-tracking);
 }
 
 @keyframes fade-in {
@@ -183,6 +259,8 @@
     margin: 0;
     background-color: var(--bg);
     color: var(--ink);
+    font-family: var(--font-ui);
+    letter-spacing: var(--ui-tracking);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
@@ -196,7 +274,7 @@
     cursor: pointer;
   }
 
-  /* 保留原生 range 的可读样式，作为无 WebGL2 或 fallback 场景下的兜底 */
+  /* 原生 range 兜底样式（无 WebGL2 时使用） */
   input[type="range"] {
     -webkit-appearance: none;
     appearance: none;
@@ -255,15 +333,14 @@
     box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 5px var(--accent);
   }
 
-  /* 原生 select 的下拉项在深色背景下保持可读 */
   select option {
-    background-color: #16171a;
-    color: #f0ede6;
+    background-color: #161820;
+    color: #f2f1ec;
   }
 
   :root:not(.dark) select option {
-    background-color: #f7f5f0;
-    color: #1b1814;
+    background-color: #faf8f4;
+    color: #1a1815;
   }
 
   * {

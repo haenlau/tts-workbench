@@ -44,7 +44,7 @@ export function Dialog({
       >
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-line px-6 py-4">
           <div className="min-w-0">
-            <GlassDialogTitle className="text-base font-semibold text-ink">{title}</GlassDialogTitle>
+            <GlassDialogTitle className="type-section-title text-[18px] text-ink">{title}</GlassDialogTitle>
             {description && (
               <GlassDialogDescription className="mt-1 text-sm leading-relaxed text-muted opacity-100">
                 {description}
