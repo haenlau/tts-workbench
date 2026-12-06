@@ -77,7 +77,7 @@ export function VoicesPage() {
   return (
     <div className="space-y-5">
       <header>
-        <h2 className="text-base font-semibold text-ink">音色中心</h2>
+        <h2 className="text-base font-semibold text-ink">音色库</h2>
         <p className="mt-1 text-sm text-faint">
           挑一个现成的音色，克隆你自己的声音，或者用一句话设计一个新音色。克隆和设计出来的音色在两家引擎上通用。
         </p>

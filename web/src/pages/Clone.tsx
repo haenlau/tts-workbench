@@ -35,7 +35,7 @@ interface SavedVoice {
   audio: Blob;
 }
 
-/** 音色中心“我的克隆”里的克隆面板：上传样本 → 填写信息 → 保存到我的音色。 */
+/** 音色库“我的克隆”里的克隆面板：上传样本 → 填写信息 → 保存到我的音色。 */
 export function ClonePanel() {
   const [drafts, setDrafts] = useState<DraftClip[]>([]);
   const [dragging, setDragging] = useState(false);

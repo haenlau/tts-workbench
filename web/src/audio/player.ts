@@ -22,7 +22,7 @@ export interface Playable {
   /** 已知的时长（毫秒）与波形峰值（0–1）。给了就直接用，省一次解码。 */
   durationMs?: number;
   peaks?: number[];
-  /** 队列里还没带上音频的条目（例如音频库列表）靠它按需取出 Blob。 */
+  /** 队列里还没带上音频的条目（例如素材库列表）靠它按需取出 Blob。 */
   load?: () => Promise<Playable | null>;
 }
 
@@ -245,7 +245,7 @@ function mergeQueue(list: Playable[], track: Playable): Playable[] {
 }
 
 /**
- * 播放一段音频。传入 queue 时，“上一轨 / 下一轨”就在这份列表里移动（例如创作台的 Takes、音频库里当前筛出的那批）；
+ * 播放一段音频。传入 queue 时，“上一轨 / 下一轨”就在这份列表里移动（例如创作台的 Takes、素材库里当前筛出的那批）；
  * 不传就是单独播放这一段（例如试听一个音色），它不进任何列表，上一轨 / 下一轨不可用。
  *
  * 不传 queue 的播放会替换掉原来的列表：列表是看不见的，如果让它混进各种来源的音频，

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
+import { Droplet, FileText, type LucideIcon } from 'lucide-react';
 
 /** active 为 true 期间每 tick 毫秒更新一次已流逝时间，用于“已等待 N 秒”这类提示。 */
 export function useElapsed(active: boolean, tick = 200): number {
@@ -87,8 +88,20 @@ export function useDismiss(open: boolean, ref: RefObject<HTMLElement | null>, on
   }, [open, ref, onDismiss]);
 }
 
-/** 主题只取 light / dark 两种。Air1 的界面是按深色设计的，没有手动选择时默认深色。 */
+/** 主题只取 light / dark 两种，界面上分别叫「纸张」和「墨水」。没有手动选择时默认墨水。 */
 export type Theme = 'light' | 'dark';
+
+/** 两种外观的名字和一句话说明。侧边栏的按钮（悬停提示）和设置页共用，名字只写在这一处。 */
+export const THEME_META: Record<Theme, { label: string; hint: string }> = {
+  light: { label: '纸张', hint: '米白纸面配墨色文字' },
+  dark: { label: '墨水', hint: '墨黑底配纸色文字' },
+};
+
+/** 外观按钮的排列顺序：默认的那个排在前面。 */
+export const THEME_ORDER: Array<Theme> = ['dark', 'light'];
+
+/** 外观按钮的图标：一滴墨，一张纸。 */
+export const THEME_ICONS: Record<Theme, LucideIcon> = { light: FileText, dark: Droplet };
 
 const THEME_KEY = 'tsw.theme';
 
@@ -107,7 +120,7 @@ function subscribeTheme(callback: () => void): () => void {
 
 export function useTheme(): Theme {
   const stored = useSyncExternalStore(subscribeTheme, readStoredTheme, () => null);
-  // 只有明确选过浅色才用浅色，其它情况（未选择、读不到）一律深色
+  // 只有明确选过「纸张」才用纸张，其它情况（未选择、读不到）一律墨水
   return stored === 'light' ? 'light' : 'dark';
 }
 

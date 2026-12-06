@@ -35,7 +35,7 @@ const ratioOf = (event: PointerEvent<HTMLDivElement>): number => {
   return rect.width > 0 ? clamp((event.clientX - rect.left) / rect.width, 0, 1) : 0;
 };
 
-/** 正在播放的那一条：已播部分是琥珀色，可以点击或拖动跳转。 */
+/** 正在播放的那一条：已播部分是墨色实心，可以点击或拖动跳转。 */
 function Scrubber({ peaks, className }: { peaks: number[]; className?: string }) {
   const { timeMs, durationMs } = usePlayerClock();
   const dragging = useRef(false);

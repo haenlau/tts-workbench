@@ -3,76 +3,109 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * Warm Obsidian。深色是这套界面的本色：区域之间靠几档很接近的炭黑来区分，而不是靠边框。
- * 强调色只有三个，而且都只用在很小的面积上——暖琥珀（声波 / 选中）、MiMo 珊瑚、Fish 冰蓝；
- * 主按钮是象牙白。浅色是同一套语义名的暖白映射。
+ * 墨水和纸张。整套界面只有黑白灰，要的是电子书那种感觉：纸张是米白纸面配墨色文字，
+ * 墨水反过来，墨黑底配纸色文字。区域之间靠几档相近的纸色（墨水主题里是墨色）来区分，而不是靠边框和投影。
+ * 强调色就是墨色本身：选中的标签、播过的波形、打开的开关、星标都是墨色实心，主按钮是墨底纸字。
+ * 带颜色的只有状态：出错是朱红（像盖在纸上的印章），成功是淡绿，提醒是赭石，都只占很小的面积。
  * 组件只使用语义名，切换主题只是给 <html> 加或去掉 .dark，所有取色点随之变化。
  */
 :root {
   color-scheme: light;
-  --bg: #f7f7f5;
-  --sidebar: #f0f0ed;
-  --surface: #ffffff;
-  --surface-2: #f3f3f0;
-  --surface-3: #e8e8e3;
-  --line: rgba(15, 23, 42, 0.08);
-  --line-strong: rgba(15, 23, 42, 0.16);
-  --wave-idle: rgba(17, 19, 24, 0.22);
-  --ink: #111318;
-  --muted: #585d6b;
-  --faint: #8b909e;
-  --accent: #d97706;
-  --accent-strong: #b45309;
-  --accent-soft: rgba(217, 119, 6, 0.12);
-  --on-accent: #ffffff;
-  --cta: #111318;
-  --on-cta: #ffffff;
-  --danger: #dc2626;
-  --danger-soft: #fef2f2;
-  --success: #059669;
-  --success-soft: #ecfdf5;
-  --warning: #b45309;
-  --warning-soft: #fffbeb;
-  --mimo: #e11d48;
-  --mimo-soft: rgba(225, 29, 72, 0.1);
-  --fish: #0284c7;
-  --fish-soft: rgba(2, 132, 199, 0.1);
+  --bg: #f3f0e9;
+  --sidebar: #ebe7de;
+  --surface: #faf8f3;
+  --surface-2: #ede9df;
+  --surface-3: #e1dcd0;
+  --line: rgba(31, 27, 22, 0.11);
+  --line-strong: rgba(31, 27, 22, 0.24);
+  --selection: rgba(31, 27, 22, 0.14);
+  --wave-idle: rgba(31, 27, 22, 0.18);
+  --ink: #1f1b16;
+  --muted: #5c554a;
+  --faint: #877f70;
+  --accent: #1f1b16;
+  --accent-strong: #000000;
+  --accent-soft: rgba(31, 27, 22, 0.07);
+  --on-accent: #f7f4ed;
+  --cta: #1f1b16;
+  --on-cta: #f7f4ed;
+  --danger: #a53d2c;
+  --danger-soft: rgba(165, 61, 44, 0.08);
+  --success: #3d6a50;
+  --success-soft: rgba(61, 106, 80, 0.1);
+  --warning: #8a5a17;
+  --warning-soft: rgba(138, 90, 23, 0.09);
+  /* 两家引擎不带颜色，靠形状分：Fish 的标签是实心（--fish-soft 铺底、--on-fish 写字、小圆点用 --fish），MiMo 的是描边空心 */
+  --fish: #1f1b16;
+  --fish-soft: #1f1b16;
+  --on-fish: #f7f4ed;
+  --mimo: #1f1b16;
+  --mimo-soft: transparent;
+  /* 声纹球用的五档墨色：0 最淡，4 最浓（就是 --ink） */
+  --wash-0: #cfc9bb;
+  --wash-1: #a9a294;
+  --wash-2: #7c7568;
+  --wash-3: #4a453c;
+  --wash-4: #1f1b16;
+  /* 浮层（对话框、菜单、悬浮操作栏）的投影。墨色，比默认的黑色柔和 */
+  --elevation: rgba(31, 27, 22, 0.2);
+  /*
+   * 纸纹：一张 240×240 的可平铺贴图，内嵌的 SVG 生成噪点，不占文件也不发请求。
+   * 两个 <filter> 用同一份噪点（同 seed）：d 只在噪点偏暗处留半透明墨点，l 只在偏亮处留半透明白点，
+   * 明暗各半，铺上去不改变底色的深浅。feColorMatrix 最后一行的 ±0.28 是颗粒的浓淡（故意压得很淡），想更明显就一起加大。
+   * 滤镜区域写成 0 0 100% 100% 是为了让“无缝平铺的周期”正好等于图片本身的大小，不然每 240 像素有一条接缝。
+   */
+  --grain: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'240'%20height%3D'240'%3E%3Cfilter%20id%3D'd'%20x%3D'0'%20y%3D'0'%20width%3D'100%25'%20height%3D'100%25'%20color-interpolation-filters%3D'sRGB'%3E%3CfeTurbulence%20type%3D'fractalNoise'%20baseFrequency%3D'0.85'%20numOctaves%3D'2'%20seed%3D'7'%20stitchTiles%3D'stitch'%2F%3E%3CfeColorMatrix%20values%3D'0%200%200%200%200%200%200%200%200%200%200%200%200%200%200%20-0.28%200%200%200%200.14'%2F%3E%3C%2Ffilter%3E%3Cfilter%20id%3D'l'%20x%3D'0'%20y%3D'0'%20width%3D'100%25'%20height%3D'100%25'%20color-interpolation-filters%3D'sRGB'%3E%3CfeTurbulence%20type%3D'fractalNoise'%20baseFrequency%3D'0.85'%20numOctaves%3D'2'%20seed%3D'7'%20stitchTiles%3D'stitch'%2F%3E%3CfeColorMatrix%20values%3D'0%200%200%200%201%200%200%200%200%201%200%200%200%200%201%200.28%200%200%200%20-0.14'%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D'240'%20height%3D'240'%20filter%3D'url(%23d)'%2F%3E%3Crect%20width%3D'240'%20height%3D'240'%20filter%3D'url(%23l)'%2F%3E%3C%2Fsvg%3E");
 }
 
 .dark {
   color-scheme: dark;
-  --bg: #0c0d10;
-  --sidebar: #101116;
-  --surface: #121319;
-  --surface-2: #181a22;
-  --surface-3: #20232e;
-  --line: rgba(255, 255, 255, 0.07);
-  --line-strong: rgba(255, 255, 255, 0.14);
-  --wave-idle: rgba(244, 245, 247, 0.2);
-  --ink: #f4f5f7;
-  --muted: #a3a8b6;
-  --faint: #6f7483;
-  --accent: #f59e0b;
-  --accent-strong: #fbbf24;
-  --accent-soft: rgba(245, 158, 11, 0.13);
-  --on-accent: #0c0d10;
-  --cta: #f4f5f7;
-  --on-cta: #0c0d10;
-  --danger: #f87171;
-  --danger-soft: rgba(248, 113, 113, 0.12);
-  --success: #34d399;
-  --success-soft: rgba(52, 211, 153, 0.12);
-  --warning: #fbbf24;
-  --warning-soft: rgba(251, 191, 36, 0.12);
-  --mimo: #fb7185;
-  --mimo-soft: rgba(251, 113, 133, 0.13);
-  --fish: #38bdf8;
-  --fish-soft: rgba(56, 189, 248, 0.13);
+  --bg: #111110;
+  --sidebar: #151514;
+  --surface: #181816;
+  --surface-2: #1f1f1d;
+  --surface-3: #292927;
+  --line: rgba(230, 226, 216, 0.09);
+  --line-strong: rgba(230, 226, 216, 0.2);
+  --selection: rgba(230, 226, 216, 0.22);
+  --wave-idle: rgba(230, 226, 216, 0.18);
+  --ink: #e6e2d8;
+  --muted: #a9a49a;
+  --faint: #78746b;
+  --accent: #e6e2d8;
+  --accent-strong: #ffffff;
+  --accent-soft: rgba(230, 226, 216, 0.1);
+  --on-accent: #111110;
+  --cta: #e6e2d8;
+  --on-cta: #111110;
+  --danger: #e2836f;
+  --danger-soft: rgba(226, 131, 111, 0.1);
+  --success: #8fbfa4;
+  --success-soft: rgba(143, 191, 164, 0.1);
+  --warning: #d4a95c;
+  --warning-soft: rgba(212, 169, 92, 0.1);
+  --fish: #e6e2d8;
+  --fish-soft: #e6e2d8;
+  --on-fish: #111110;
+  --mimo: #e6e2d8;
+  --mimo-soft: transparent;
+  /* 墨水主题里声纹球整个反过来：最淡的一档最暗，最浓的一档就是纸色 */
+  --wash-0: #3d3c39;
+  --wash-1: #5d5b55;
+  --wash-2: #8a877e;
+  --wash-3: #b9b5aa;
+  --wash-4: #e6e2d8;
+  --elevation: rgba(0, 0, 0, 0.55);
+  /* 墨面是平的，不带纸纹 */
+  --grain: none;
 }
 
 @theme inline {
   --font-sans: "Inter", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system,
     "Segoe UI", sans-serif;
+  /* 书宋体，只给“读的正文”用（现在是创作台的写作区）。不下载字体，按系统里有的挑：Kindle 的 Bookerly → 西文 Georgia → 各平台的宋体 */
+  --font-serif: "Bookerly", Georgia, "Source Han Serif SC", "Noto Serif CJK SC", "Noto Serif SC", "Songti SC", "STSong",
+    "SimSun", serif;
   --color-bg: var(--bg);
   --color-sidebar: var(--sidebar);
   --color-surface: var(--surface);
@@ -100,6 +133,12 @@
   --color-mimo-soft: var(--mimo-soft);
   --color-fish: var(--fish);
   --color-fish-soft: var(--fish-soft);
+  --color-on-fish: var(--on-fish);
+  /* 覆盖 Tailwind 默认的黑色投影：界面是平的，浮层只需要一层很淡的墨影 */
+  --shadow-sm: 0 1px 2px 0 var(--elevation);
+  --shadow-lg: 0 10px 24px -8px var(--elevation), 0 2px 6px -4px var(--elevation);
+  --shadow-xl: 0 18px 40px -14px var(--elevation), 0 4px 10px -6px var(--elevation);
+  --shadow-2xl: 0 24px 56px -16px var(--elevation), 0 6px 14px -8px var(--elevation);
   --animate-fade-in: fade-in 160ms ease-out;
   --animate-toast-in: toast-in 180ms ease-out;
   --animate-dialog-in: dialog-in 160ms ease-out;
@@ -151,14 +190,26 @@
 
   body {
     margin: 0;
-    background: var(--bg);
+    background-color: var(--bg);
+    background-image: var(--grain);
+    background-size: 240px 240px;
     color: var(--ink);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
   }
 
+  /*
+   * 纸纹还铺在侧边栏和卡片（bg-surface：面板、对话框、菜单、底部播放器）上，整页才是同一张纸。
+   * 输入框、悬停底色这些用 bg-surface-2 / bg-surface-3 的地方是“凹进去”的面，保持干净，也不受悬停切换的影响。
+   */
+  .bg-surface,
+  .bg-sidebar {
+    background-image: var(--grain);
+    background-size: 240px 240px;
+  }
+
   ::selection {
-    background: var(--accent-soft);
+    background: var(--selection);
   }
 
   button:not(:disabled),
@@ -166,7 +217,7 @@
     cursor: pointer;
   }
 
-  /* 滑块：细轨道 + 实心圆钮；带 range-fill 的滑块在值以下是一段琥珀到珊瑚的渐变 */
+  /* 滑块：细轨道 + 实心圆钮；带 range-fill 的滑块在值以下是墨色实心 */
   input[type="range"] {
     -webkit-appearance: none;
     appearance: none;
@@ -192,8 +243,7 @@
   }
 
   input[type="range"].range-fill::-webkit-slider-runnable-track {
-    background:
-      linear-gradient(90deg, var(--accent), var(--mimo)) 0 0 / var(--fill, 0%) 100% no-repeat, var(--line-strong);
+    background: var(--accent) 0 0 / var(--fill, 0%) 100% no-repeat, var(--line-strong);
   }
 
   input[type="range"]::-moz-range-track {
@@ -211,8 +261,7 @@
   }
 
   input[type="range"].range-fill::-moz-range-track {
-    background:
-      linear-gradient(90deg, var(--accent), var(--mimo)) 0 0 / var(--fill, 0%) 100% no-repeat, var(--line-strong);
+    background: var(--accent) 0 0 / var(--fill, 0%) 100% no-repeat, var(--line-strong);
   }
 
   input[type="range"]:focus-visible {

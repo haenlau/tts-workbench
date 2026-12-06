@@ -35,7 +35,7 @@ interface SaveState {
   voiceId?: string;
 }
 
-/** 音色中心“AI 设计”分页：用一段文字描述生成新音色，试听后保存。 */
+/** 音色库“AI 设计”分页：用一段文字描述生成新音色，试听后保存。 */
 export function DesignPanel() {
   const settings = useSettings();
   const config = useEngineConfig().config;

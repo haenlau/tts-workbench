@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { LibraryBig, Mic, Moon, Settings, SquarePen, Sun, type LucideIcon } from 'lucide-react';
+import { LibraryBig, Mic, Settings, SquarePen, type LucideIcon } from 'lucide-react';
 import { setAccessState, useAccessStatus } from './api/access';
 import { loadEngineConfig, useEngineConfig, verifyAccess } from './api/config';
 import { AccessScreen } from './components/AccessScreen';
@@ -8,7 +8,7 @@ import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/Toast';
 import { Button, Spinner } from './components/ui';
 import { cn } from './lib/cn';
-import { setTheme, useTheme } from './lib/hooks';
+import { setTheme, THEME_ICONS, THEME_META, THEME_ORDER, useTheme } from './lib/hooks';
 import { pageLabel, type PageId, useRoute } from './lib/router';
 import { HistoryPage } from './pages/History';
 import { SettingsPage } from './pages/Settings';
@@ -18,14 +18,9 @@ import { useSettings } from './storage/settings';
 
 const NAV: Array<{ id: PageId; label: string; icon: LucideIcon }> = [
   { id: 'studio', label: '创作台', icon: SquarePen },
-  { id: 'voices', label: '音色中心', icon: Mic },
-  { id: 'history', label: '音频库', icon: LibraryBig },
+  { id: 'voices', label: '音色库', icon: Mic },
+  { id: 'history', label: '素材库', icon: LibraryBig },
   { id: 'settings', label: '设置', icon: Settings },
-];
-
-const THEME_OPTIONS: Array<{ value: 'light' | 'dark'; label: string; icon: LucideIcon }> = [
-  { value: 'light', label: '浅色模式', icon: Sun },
-  { value: 'dark', label: '深色模式', icon: Moon },
 ];
 
 const NAV_LINK =
@@ -235,21 +230,26 @@ function ThemeSwitch({ className }: { className?: string }) {
   const theme = useTheme();
   return (
     <div className={cn('flex items-center gap-1', className)} role="group" aria-label="外观">
-      {THEME_OPTIONS.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          aria-label={option.label}
-          aria-pressed={theme === option.value}
-          onClick={() => setTheme(option.value)}
-          className={cn(
-            'flex size-8 items-center justify-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none',
-            theme === option.value ? 'bg-surface-3 text-ink' : 'text-faint hover:bg-surface-2 hover:text-ink',
-          )}
-        >
-          <option.icon className="size-4" aria-hidden />
-        </button>
-      ))}
+      {THEME_ORDER.map((option) => {
+        const Icon = THEME_ICONS[option];
+        const active = theme === option;
+        return (
+          <button
+            key={option}
+            type="button"
+            aria-label={THEME_META[option].label}
+            title={THEME_META[option].hint}
+            aria-pressed={active}
+            onClick={() => setTheme(option)}
+            className={cn(
+              'flex size-8 items-center justify-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none',
+              active ? 'bg-surface-3 text-ink' : 'text-faint hover:bg-surface-2 hover:text-ink',
+            )}
+          >
+            <Icon className="size-4" aria-hidden />
+          </button>
+        );
+      })}
     </div>
   );
 }

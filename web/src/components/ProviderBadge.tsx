@@ -17,12 +17,19 @@ export function ProviderBadge({ provider, className }: { provider: ProviderId; c
   );
 }
 
-/** 引擎识别点：MiMo 珊瑚色，Fish 冰蓝色。只做小圆点，不大面积铺色。 */
+/**
+ * 引擎识别点，不带颜色，靠形状分：Fish 是实心墨点，MiMo 是空心墨圈。只做小圆点，不大面积铺色。
+ * 标签（ProviderBadge）同理，取色在 components/ui.tsx 的 PROVIDER_BADGE_CLASS。
+ */
 export function ProviderDot({ provider, className }: { provider: ProviderId; className?: string }) {
   return (
     <span
       aria-hidden
-      className={cn('inline-block size-2 shrink-0 rounded-full', provider === 'mimo' ? 'bg-mimo' : 'bg-fish', className)}
+      className={cn(
+        'inline-block size-2 shrink-0 rounded-full',
+        provider === 'mimo' ? 'border-[1.5px] border-mimo bg-transparent' : 'bg-fish',
+        className,
+      )}
     />
   );
 }

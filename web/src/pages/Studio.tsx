@@ -11,7 +11,7 @@ import { useToast } from '../components/Toast';
 import { previewTrackId, useVoicePreview } from '../components/voicePreview';
 import { VoiceOrb } from '../components/VoiceOrb';
 import { Waveform } from '../components/Waveform';
-import { Alert, Button, Field, IconButton, Segmented, Select, Slider, Spinner, Textarea } from '../components/ui';
+import { Alert, Button, Field, IconButton, PROVIDER_BADGE_CLASS, Segmented, Select, Slider, Spinner, Textarea } from '../components/ui';
 import { cn } from '../lib/cn';
 import { estimateSpeechMs, formatBytes, formatDuration, formatElapsed, formatEstimate, truncate } from '../lib/format';
 import { useDismiss } from '../lib/hooks';
@@ -212,7 +212,7 @@ export function StudioPage() {
     for (const note of drainNotes()) toast.info(note);
   }, [notes, toast]);
 
-  // 其它页面通过地址参数（#/studio?provider=…&kind=…&id=…）把音色带进来，或者从音频库“复用参数”。
+  // 其它页面通过地址参数（#/studio?provider=…&kind=…&id=…）把音色带进来，或者从素材库“复用参数”。
   // 两者都是一次性的意图：地址参数用完就从地址栏拿掉（只改当前这条历史记录，不新增），
   // 否则之后换了引擎、换了音色，一刷新又被改回去
   useEffect(() => {
@@ -293,6 +293,7 @@ export function StudioPage() {
         </header>
 
         <div className="flex min-h-[330px] flex-1 flex-col px-5 pt-4 sm:px-7 sm:pt-5">
+          {/* 写作区是整套界面里唯一用衬线体的地方（styles.css 的 --font-serif）：它是“正文”，读起来要像书页 */}
           <textarea
             ref={textRef}
             value={text}
@@ -301,7 +302,7 @@ export function StudioPage() {
             placeholder={`输入要转换成语音的文案，按 ${modKey} + Enter 生成…`}
             aria-label="合成文本"
             spellCheck={false}
-            className="min-h-[220px] w-full flex-1 resize-none bg-transparent text-[17px] leading-[1.85] text-ink outline-none placeholder:text-faint"
+            className="min-h-[220px] w-full flex-1 resize-none bg-transparent font-serif text-[18px] leading-[1.85] text-ink outline-none placeholder:text-faint"
           />
 
           {provider === 'mimo' && text.length > 1000 && (
@@ -331,7 +332,7 @@ export function StudioPage() {
                 <StyleTagPicker tags={adapter.styleTags} onPick={applyTag} />
               </div>
             )}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-surface p-2.5 shadow-[0_8px_30px_rgba(0,0,0,0.18)]">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-line bg-surface p-2.5 shadow-lg">
               <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                 <button
                   type="button"
@@ -347,8 +348,8 @@ export function StudioPage() {
                   <span className="text-xs font-medium text-ink">{voice?.name ?? '选择音色'}</span>
                   <span
                     className={cn(
-                      'rounded-md px-1.5 py-0.5 text-[10px] font-medium',
-                      provider === 'mimo' ? 'bg-mimo-soft text-mimo' : 'bg-fish-soft text-fish',
+                      'inline-flex h-5 items-center rounded-md border px-1.5 text-[10px] font-medium',
+                      PROVIDER_BADGE_CLASS[provider],
                     )}
                   >
                     {provider === 'mimo' ? 'MiMo' : 'Fish'}
@@ -582,7 +583,7 @@ export function StudioPage() {
       <ConfirmDialog
         open={confirmClearTakes}
         title="清空列表"
-        message={`将移除列表里的 ${studio.takes.length} 轨。开启了自动保存的，音频仍然在音频库里；没有开启的会一并丢失。`}
+        message={`将移除列表里的 ${studio.takes.length} 轨。开启了自动保存的，音频仍然在素材库里；没有开启的会一并丢失。`}
         confirmLabel="清空列表"
         danger
         onConfirm={() => {
@@ -921,9 +922,9 @@ function RecentPanel({
         <button
           type="button"
           onClick={() => navigate('history')}
-          className="text-xs text-accent hover:underline focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none"
+          className="text-xs text-ink underline decoration-line-strong underline-offset-2 hover:decoration-ink focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none"
         >
-          音频库 →
+          素材库 →
         </button>
       </div>
       {!loaded && <Spinner />}

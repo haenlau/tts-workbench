@@ -61,7 +61,7 @@ const SCOPES: Array<{ value: Scope; label: string }> = [
   { value: 'presets', label: 'MiMo 预置' },
 ];
 
-/** 弹窗里公开音色库的每种语言最多先列这么多，要翻全部去音色中心。 */
+/** 弹窗里公开音色库的每种语言最多先列这么多，要翻全部去音色库。 */
 const PUBLIC_LIMIT = 8;
 
 const languagesOf = (list?: string[]): string => (list?.length ? list.map(languageLabel).join(' / ') : '语言未知');
@@ -125,7 +125,7 @@ export function VoicePickerDialog({
     title: `公开音色库 · ${group.label}`,
     serverFiltered: true,
     remote: { status: loaded.task.status, error: loaded.task.error, reload: () => void loaded.reload() },
-    emptyText: `没有${group.label}音色匹配这个关键词，去音色中心可以翻全部。`,
+    emptyText: `没有${group.label}音色匹配这个关键词，去音色库可以翻全部。`,
     options: (loaded.task.data?.items ?? [])
       // “其他语言”的查询不带语言条件，返回里混着前三组的音色，按归属筛掉
       .filter((item) => group.language !== null || publicGroupOf(item) === 'other')
@@ -246,7 +246,7 @@ export function VoicePickerDialog({
       footer={
         <>
           <Button variant="ghost" onClick={() => goTo('clone')}>
-            去音色中心管理
+            去音色库管理
           </Button>
           <Button variant="primary" onClick={onClose}>
             完成
@@ -336,7 +336,7 @@ export function VoicePickerDialog({
           {showPublic && (
             <div className="flex justify-center pt-1">
               <Button size="sm" variant="ghost" onClick={goToLibrary}>
-                公开音色库还有更多，去音色中心按语言翻看 →
+                公开音色库还有更多，去音色库按语言翻看 →
               </Button>
             </div>
           )}

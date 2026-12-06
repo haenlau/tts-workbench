@@ -112,7 +112,7 @@ export function HistoryPage() {
     try {
       await clearHistory();
       setConfirmClear(false);
-      toast.success('音频库已清空。');
+      toast.success('素材库已清空。');
     } catch (err) {
       toast.error(`清空失败：${failureOf(err)}`);
     } finally {
@@ -124,7 +124,7 @@ export function HistoryPage() {
     <div className="space-y-5">
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h2 className="text-base font-semibold text-ink">音频库</h2>
+          <h2 className="text-base font-semibold text-ink">素材库</h2>
           <p className="mt-1 text-sm text-faint">
             创作台里生成的音频会自动保存在这台浏览器里，可以随时回听、下载，或把参数带回创作台。
           </p>
@@ -137,7 +137,7 @@ export function HistoryPage() {
           disabled={history.entries.length === 0}
           onClick={() => setConfirmClear(true)}
         >
-          清空音频库
+          清空素材库
         </Button>
       </header>
 
@@ -150,7 +150,7 @@ export function HistoryPage() {
               onChange={(event) => setKeyword(event.target.value)}
               placeholder="搜索文本或音色名"
               className="pl-9"
-              aria-label="搜索音频库"
+              aria-label="搜索素材库"
             />
           </div>
           <Segmented
@@ -169,7 +169,7 @@ export function HistoryPage() {
           {visible.length !== history.entries.length && `，当前显示 ${visible.length} 条`}
           {usage && `；本站数据占用 ${formatBytes(usage.usageBytes)}`}。最多保留 {MAX_HISTORY} 条，超出后自动清理最旧的。
         </p>
-        {history.error && <p className="text-xs text-danger">无法读取音频库：{history.error}</p>}
+        {history.error && <p className="text-xs text-danger">无法读取素材库：{history.error}</p>}
         {!history.loaded && !history.error && (
           <p className="flex items-center gap-1.5 text-xs text-faint">
             <Spinner />
@@ -181,7 +181,7 @@ export function HistoryPage() {
       {history.loaded && !history.error && visible.length === 0 && (
         <EmptyState
           icon={<Search className="size-5" aria-hidden />}
-          title={history.entries.length === 0 ? '音频库还是空的' : '没有匹配的记录'}
+          title={history.entries.length === 0 ? '素材库还是空的' : '没有匹配的记录'}
           description={
             history.entries.length === 0
               ? '在创作台里成功合成的音频会自动保存在这里，可以随时回听、下载或复用参数。'
@@ -289,7 +289,7 @@ export function HistoryPage() {
       />
       <ConfirmDialog
         open={confirmClear}
-        title="清空音频库"
+        title="清空素材库"
         message={`将删除全部 ${history.entries.length} 条记录及其音频，无法恢复。音色不受影响。`}
         confirmLabel="全部清空"
         danger

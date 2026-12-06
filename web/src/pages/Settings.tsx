@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Activity, Database, Download, Eye, EyeOff, KeyRound, Moon, Sun, Trash2, Upload } from 'lucide-react';
+import { Activity, Database, Download, Eye, EyeOff, KeyRound, Trash2, Upload } from 'lucide-react';
 import { useAccessStatus } from '../api/access';
 import { useEngineConfig } from '../api/config';
 import { downloadBlob } from '../audio/download';
@@ -10,7 +10,7 @@ import { useToast } from '../components/Toast';
 import { Alert, Badge, Button, Card, Field, Input, Segmented, Select, Toggle } from '../components/ui';
 import { describeError } from '../lib/errors';
 import { fileStamp, formatBytes } from '../lib/format';
-import { setTheme, useAsyncTask, useTheme } from '../lib/hooks';
+import { setTheme, THEME_ICONS, THEME_META, THEME_ORDER, useAsyncTask, useTheme } from '../lib/hooks';
 import { getProvider } from '../providers';
 import { FISH_MODELS, FISH_MP3_BITRATES, FORMAT_LABELS } from '../providers/presets';
 import type { AudioFormat, Mp3Bitrate, ProviderId } from '../providers/types';
@@ -59,7 +59,7 @@ export function SettingsPage() {
 
       <Section
         title="本地数据"
-        description="音色、音频库和它们的音频都保存在这台浏览器的 IndexedDB 里，不会上传到任何服务器。清除浏览器数据会一并丢失，建议定期导出备份。"
+        description="音色、素材库和它们的音频都保存在这台浏览器的 IndexedDB 里，不会上传到任何服务器。清除浏览器数据会一并丢失，建议定期导出备份。"
       >
         <StorageSection />
       </Section>
@@ -73,7 +73,7 @@ export function SettingsPage() {
               href="https://docs.fish.audio/developer-guide/getting-started/quickstart"
               target="_blank"
               rel="noreferrer"
-              className="text-accent hover:underline"
+              className="text-ink underline decoration-line-strong underline-offset-2 hover:decoration-ink"
             >
               Fish Audio 快速开始
             </a>
@@ -82,7 +82,7 @@ export function SettingsPage() {
               href="https://mimo.mi.com/docs/zh-CN/quick-start/usage-guide/audio/speech-synthesis-v2.5"
               target="_blank"
               rel="noreferrer"
-              className="text-accent hover:underline"
+              className="text-ink underline decoration-line-strong underline-offset-2 hover:decoration-ink"
             >
               MiMo 语音合成
             </a>
@@ -333,7 +333,7 @@ function DefaultsSection() {
       <Toggle
         checked={settings.autoSaveHistory}
         onChange={(value) => updateSettings({ autoSaveHistory: value })}
-        label="生成成功后自动保存到音频库"
+        label="生成成功后自动保存到素材库"
         description="音频连同参数保存在这台浏览器里；关掉后，生成的音频只在当前页面可以下载。"
       />
     </div>
@@ -345,31 +345,28 @@ function DefaultsSection() {
 function ThemeSection() {
   const theme = useTheme();
   return (
-    <Segmented
-      fill
-      value={theme}
-      onChange={setTheme}
-      options={[
-        {
-          value: 'light',
-          label: (
-            <span className="inline-flex items-center gap-1.5">
-              <Sun className="size-4" aria-hidden />
-              浅色
-            </span>
-          ),
-        },
-        {
-          value: 'dark',
-          label: (
-            <span className="inline-flex items-center gap-1.5">
-              <Moon className="size-4" aria-hidden />
-              深色
-            </span>
-          ),
-        },
-      ]}
-    />
+    <div className="space-y-2.5">
+      <Segmented
+        fill
+        value={theme}
+        onChange={setTheme}
+        options={THEME_ORDER.map((option) => {
+          const Icon = THEME_ICONS[option];
+          return {
+            value: option,
+            label: (
+              <span className="inline-flex items-center gap-1.5">
+                <Icon className="size-4" aria-hidden />
+                {THEME_META[option].label}
+              </span>
+            ),
+          };
+        })}
+      />
+      <p className="text-xs leading-relaxed text-faint">
+        纸张是米白纸面配墨色文字，墨水反过来，都只有黑白灰，像电子书的两种底色。写作区用宋体，正文读起来像书页。选择只记在这台浏览器里，没选过时默认是墨水。
+      </p>
+    </div>
   );
 }
 
@@ -474,17 +471,17 @@ function StorageSection() {
           disabled={working || history.entries.length === 0}
           onClick={() =>
             setConfirm({
-              title: '清空音频库',
+              title: '清空素材库',
               message: `将删除全部 ${history.entries.length} 条记录及其音频，无法恢复。音色不受影响。`,
               confirmLabel: '全部清空',
               action: async () => {
                 await clearHistory();
-                toast.success('音频库已清空。');
+                toast.success('素材库已清空。');
               },
             })
           }
         >
-          清空音频库
+          清空素材库
         </Button>
         <Button
           variant="danger"

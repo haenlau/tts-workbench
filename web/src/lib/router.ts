@@ -2,14 +2,14 @@ import { useSyncExternalStore } from 'react';
 
 export const PAGES = [
   { id: 'studio', label: '创作台' },
-  { id: 'voices', label: '音色中心' },
-  { id: 'history', label: '音频库' },
+  { id: 'voices', label: '音色库' },
+  { id: 'history', label: '素材库' },
   { id: 'settings', label: '设置' },
 ] as const;
 
 export type PageId = (typeof PAGES)[number]['id'];
 
-/** 改版前的页面地址（音色克隆、音色设计各自是独立页面），仍然要能打开，现在都归到音色中心的分页里。 */
+/** 改版前的页面地址（音色克隆、音色设计各自是独立页面），仍然要能打开，现在都归到音色库的分页里。 */
 const LEGACY_PAGES: Record<string, PageId> = { clone: 'voices', design: 'voices' };
 
 export interface Route {

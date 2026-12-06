@@ -45,7 +45,7 @@ export interface Take extends Playable {
   text: string;
   model: string;
   elapsedMs: number;
-  /** 开启了自动保存时，对应音频库里的那一条；星标会同步过去。 */
+  /** 开启了自动保存时，对应素材库里的那一条；星标会同步过去。 */
   historyId?: string;
   starred: boolean;
   note?: string;
@@ -436,7 +436,7 @@ export function applyRouteVoice(provider: ProviderId | null, kind: VoiceKind | n
   );
 }
 
-/** 从音频库“复用参数”过来时还原整份配置。 */
+/** 从素材库“复用参数”过来时还原整份配置。 */
 export function applyReuse(entry: HistoryEntry): void {
   const engine = entry.provider;
   const formats = { ...state.formats, [engine]: formatFor(engine, entry.format, entry.format) };
@@ -698,7 +698,7 @@ export function run(targets: ProviderId[]): void {
       let takes = [...state.takes, take].sort((left, right) => right.seq - left.seq);
       if (takes.length > MAX_TAKES) {
         takes = takes.slice(0, MAX_TAKES);
-        pushNote(`本次生成只保留最近 ${MAX_TAKES} 轨，更早的请到音频库里找。`);
+        pushNote(`本次生成只保留最近 ${MAX_TAKES} 轨，更早的请到素材库里找。`);
       }
       set({ takes });
       if (take.note) pushNote(take.note);
@@ -736,7 +736,7 @@ export function toggleStar(take: Take): void {
   const starred = !take.starred;
   set({ takes: state.takes.map((item) => (item.id === take.id ? { ...item, starred } : item)) });
   if (!take.historyId) return;
-  void patchHistory(take.historyId, { favorite: starred }).catch(() => pushNote('已在这里标上星标，但没能同步到音频库。'));
+  void patchHistory(take.historyId, { favorite: starred }).catch(() => pushNote('已在这里标上星标，但没能同步到素材库。'));
 }
 
 export function clearTakes(): void {

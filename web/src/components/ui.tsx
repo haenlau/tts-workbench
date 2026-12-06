@@ -225,9 +225,10 @@ export function Toggle({
           checked ? 'bg-accent' : 'bg-line-strong',
         )}
       >
+        {/* 钮用 bg-surface 而不是白色：两套外观里它都要和轨道反着来（纸色的钮配墨色轨道，墨色的钮配纸色轨道） */}
         <span
           className={cn(
-            'absolute top-0.5 left-0.5 size-5 rounded-full bg-white shadow-sm transition-transform',
+            'absolute top-0.5 left-0.5 size-5 rounded-full bg-surface shadow-sm transition-transform',
             checked && 'translate-x-5',
           )}
         />
@@ -292,10 +293,15 @@ export function SectionLabel({ children, className }: { children: ReactNode; cla
 
 type BadgeTone = 'neutral' | 'mimo' | 'fish' | 'success' | 'warning' | 'danger' | 'accent';
 
+/** 两种引擎标签的取色。界面不带颜色，靠形状分：Fish 实心，MiMo 描边（描边用 Badge 基础样式里那条边框）。 */
+export const PROVIDER_BADGE_CLASS: Record<'mimo' | 'fish', string> = {
+  mimo: 'border-mimo bg-mimo-soft text-mimo',
+  fish: 'bg-fish-soft text-on-fish',
+};
+
 const BADGE_TONES: Record<BadgeTone, string> = {
   neutral: 'bg-surface-2 text-muted',
-  mimo: 'bg-mimo-soft text-mimo',
-  fish: 'bg-fish-soft text-fish',
+  ...PROVIDER_BADGE_CLASS,
   success: 'bg-success-soft text-success',
   warning: 'bg-warning-soft text-warning',
   danger: 'bg-danger-soft text-danger',
@@ -314,7 +320,8 @@ export function Badge({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs font-medium whitespace-nowrap',
+        // 所有标签都带一条 1 像素的边（颜色取 --line，很淡），描边的 MiMo 标签才不会比别的高出两像素
+        'inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-medium whitespace-nowrap',
         BADGE_TONES[tone],
         className,
       )}
