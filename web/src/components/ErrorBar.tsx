@@ -7,8 +7,19 @@ import { Button } from './ui';
 /**
  * 错误展示条：引擎返回的状态码与原话原样显示，再补一句处理建议；
  * 需要排查时可以展开原始响应体。
+ * retryLabel 用来说清楚“重试”到底重试什么：例如创作台里按钮用的是此刻面板上的内容，叫“重新生成”更准确。
  */
-export function ErrorBar({ error, onRetry, className }: { error: unknown; onRetry?: () => void; className?: string }) {
+export function ErrorBar({
+  error,
+  onRetry,
+  retryLabel = '重试',
+  className,
+}: {
+  error: unknown;
+  onRetry?: () => void;
+  retryLabel?: string;
+  className?: string;
+}) {
   const [expanded, setExpanded] = useState(false);
   const view = describeError(error);
 
@@ -23,7 +34,7 @@ export function ErrorBar({ error, onRetry, className }: { error: unknown; onRetr
           <div className="flex flex-wrap items-center gap-2 pt-1">
             {onRetry && (
               <Button size="sm" icon={<RotateCcw className="size-3.5" aria-hidden />} onClick={onRetry}>
-                重试
+                {retryLabel}
               </Button>
             )}
             {view.raw && (

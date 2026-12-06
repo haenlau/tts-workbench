@@ -245,12 +245,16 @@ function mergeQueue(list: Playable[], track: Playable): Playable[] {
 }
 
 /**
- * 播放一段音频。传入 queue 时，“上一轨 / 下一轨”就在这份列表里移动（例如创作台的 Takes）；
- * 不传则把它放到现有队列的最前面。
+ * 播放一段音频。传入 queue 时，“上一轨 / 下一轨”就在这份列表里移动（例如创作台的 Takes、音频库里当前筛出的那批）；
+ * 不传就是单独播放这一段（例如试听一个音色），它不进任何列表，上一轨 / 下一轨不可用。
+ *
+ * 不传 queue 的播放会替换掉原来的列表：列表是看不见的，如果让它混进各种来源的音频，
+ * “下一轨”会放回刚才听过的那一轨，或者跳到很久以前的某次试听，没人说得清下一轨是什么。
+ * 想回到某个列表，在那个列表里点一下任意一条就行。
  */
 export function playTrack(track: Playable, queue?: Playable[]): void {
   const el = ensureAudio();
-  const merged = queue ? mergeQueue(queue, track) : [track, ...state.queue.filter((item) => item.id !== track.id)];
+  const merged = queue ? mergeQueue(queue, track) : [track];
   // 队列里同一条换成这次拿到的版本：可能是刚按需取到音频的条目，也可能是重新合成的试听
   const list = merged.map((item) => (item.id === track.id ? track : item));
   setQueue(list, track);

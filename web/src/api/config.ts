@@ -65,6 +65,11 @@ function getSnapshot(): EngineConfigState {
   return state;
 }
 
+/** 不通过 Hook 读取当前的引擎配置（给模块级的创作台状态用）。 */
+export function getEngineConfig(): EngineConfigState {
+  return state;
+}
+
 export function useEngineConfig(): EngineConfigState {
   return useSyncExternalStore(subscribe, getSnapshot, getSnapshot);
 }

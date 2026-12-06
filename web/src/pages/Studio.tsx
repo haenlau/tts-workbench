@@ -1,32 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { AudioLines, ArrowLeftRight, Download, Mic, Pause, Play, Plus, Square, Star, X } from 'lucide-react';
 import { useEngineConfig } from '../api/config';
-import { analyzeBlob, probeAudio } from '../audio/decode';
-import { audioFilename, downloadBlob } from '../audio/download';
-import { playTrack, togglePlay, usePlayer, type Playable } from '../audio/player';
+import { downloadBlob } from '../audio/download';
+import { playTrack, togglePlay, usePlayer } from '../audio/player';
 import { historyTrackId, playHistoryEntry } from '../audio/tracks';
 import { ErrorBar } from '../components/ErrorBar';
 import { ProviderDot } from '../components/ProviderBadge';
+import { ConfirmDialog } from '../components/Dialog';
 import { useToast } from '../components/Toast';
 import { previewTrackId, useVoicePreview } from '../components/voicePreview';
 import { VoiceOrb } from '../components/VoiceOrb';
 import { Waveform } from '../components/Waveform';
 import { Alert, Button, Field, IconButton, Segmented, Select, Slider, Spinner, Textarea } from '../components/ui';
 import { cn } from '../lib/cn';
-import {
-  estimateSpeechMs,
-  formatBytes,
-  formatDuration,
-  formatElapsed,
-  formatEstimate,
-  isAbortError,
-  truncate,
-  uid,
-} from '../lib/format';
-import { useDismiss, useElapsed } from '../lib/hooks';
+import { estimateSpeechMs, formatBytes, formatDuration, formatElapsed, formatEstimate, truncate } from '../lib/format';
+import { useDismiss } from '../lib/hooks';
 import { navigate, takeStashed, useRoute } from '../lib/router';
 import { insertStyleTag } from '../lib/tags';
-import type { LocalVoice } from '../storage/db';
 import { getProvider, voiceCompatibility } from '../providers';
 import {
   AUDIO_FORMATS,
@@ -35,7 +25,6 @@ import {
   FISH_STYLE_PRESETS,
   FISH_STYLE_TAGS,
   FORMAT_LABELS,
-  MIMO_DEFAULT_VOICE_ID,
   MIMO_PRESETS,
   MIMO_STYLE_PRESETS,
   MIMO_STYLE_TAGS,
@@ -43,48 +32,46 @@ import {
   sampleRatesFor,
   type StylePreset,
 } from '../providers/presets';
+import type { AudioFormat, Mp3Bitrate, ProviderId, StyleTag, VoiceKind, VoiceRef } from '../providers/types';
 import {
-  ProviderError,
-  type AudioFormat,
-  type Mp3Bitrate,
-  type ProviderId,
-  type StyleTag,
-  type VoiceKind,
-  type VoiceRef,
-} from '../providers/types';
-import { getSettings, updateSettings, useSettings, type Settings } from '../storage/settings';
-import { addHistory, patchHistory, type HistoryEntry, useHistory } from '../storage/history';
-import { getVoice, useVoices } from '../storage/voices';
+  MIMO_SPEED_VALUE,
+  applyReuse,
+  applyRouteVoice,
+  applyStylePreset,
+  cancel,
+  chooseVoice,
+  clearTakes,
+  clearText,
+  dismissNotice,
+  drainNotes,
+  ensureEngineUsable,
+  formatKHz,
+  getStudio,
+  mimoSpeedOf,
+  retry,
+  run,
+  setDirector,
+  setDirectorOn,
+  setFishModel,
+  setFormat,
+  setMp3Bitrate,
+  setSampleRate,
+  setSpeed,
+  setStyle,
+  setText,
+  switchEngine,
+  toggleStar,
+  useStudio,
+  useStudioMounted,
+  type Director,
+  type Take,
+} from '../studio/store';
+import type { LocalVoice } from '../storage/db';
+import { useHistory, type HistoryEntry } from '../storage/history';
+import { useVoices } from '../storage/voices';
 import { VoicePickerDialog } from './VoicePicker';
 
-/** 创作台里的一次生成。除了音频本身，还记着它是用什么参数做出来的。 */
-interface Take extends Playable {
-  seq: number;
-  voice: VoiceRef;
-  /** 实际送去合成的文本。 */
-  text: string;
-  model: string;
-  elapsedMs: number;
-  /** 开启了自动保存时，对应音频库里的那一条；星标会同步过去。 */
-  historyId?: string;
-  starred: boolean;
-  note?: string;
-  finalText?: string;
-}
-
-interface Director {
-  role: string;
-  scene: string;
-  guidance: string;
-}
-
-type MimoSpeed = 'slow' | 'normal' | 'fast';
 type PanelTab = 'config' | 'recent';
-
-const EMPTY_DIRECTOR: Director = { role: '', scene: '', guidance: '' };
-
-/** MiMo 没有语速参数：三档各对应一句文字指令（由适配器拼进风格里）。 */
-const MIMO_SPEED_VALUE: Record<MimoSpeed, number | undefined> = { slow: 0.8, normal: undefined, fast: 1.25 };
 
 const PANEL_TABS: Array<{ id: PanelTab; label: string }> = [
   { id: 'config', label: '声音配置' },
@@ -116,39 +103,6 @@ const QUICK_TAGS: Record<ProviderId, StyleTag[]> = {
   ]),
 };
 
-function defaultMimoVoice(): VoiceRef {
-  const preset = MIMO_PRESETS.find((item) => item.id === MIMO_DEFAULT_VOICE_ID) ?? MIMO_PRESETS[0];
-  return { kind: 'preset', id: preset.id, name: preset.name };
-}
-
-/**
- * 这个引擎上次用的音色；没有、或者在它上面已经用不了，就退到各引擎的默认：
- * MiMo 有内置的默认音色，Fish 没有，只能先空着等用户挑。
- */
-function restoreVoice(engine: ProviderId, lastVoices: Settings['lastVoices']): VoiceRef | null {
-  const remembered = lastVoices[engine];
-  if (remembered && voiceCompatibility(remembered, engine).ok) return remembered;
-  return engine === 'mimo' ? defaultMimoVoice() : null;
-}
-
-function speedToMimoSpeed(speed: number | undefined): MimoSpeed {
-  if (speed === undefined || speed === 1) return 'normal';
-  return speed < 1 ? 'slow' : 'fast';
-}
-
-/** 导演模式：按 角色 / 场景 / 指导 三段组织的一段指令。 */
-function formatDirector(director: Director): string {
-  const parts: Array<[string, string]> = [
-    ['角色', director.role],
-    ['场景', director.scene],
-    ['指导', director.guidance],
-  ];
-  return parts
-    .filter(([, value]) => value.trim())
-    .map(([label, value]) => `${label}：${value.trim()}`)
-    .join('\n\n');
-}
-
 /** 当前音色卡片下面那行小字：只写我们确实知道的信息。 */
 const present = (value: string | undefined): value is string => Boolean(value);
 
@@ -167,75 +121,57 @@ function voiceTags(voice: VoiceRef, localVoices: LocalVoice[]): string[] {
   ].filter(present);
 }
 
-const formatKHz = (rate: number): string => `${(rate / 1000).toFixed(1).replace(/\.0$/, '')} kHz`;
+/**
+ * 从某个时刻到现在过了多久，每 200ms 刷新一次，用来显示“已等待 N 秒”。
+ * 起点来自状态而不是本组件，所以合成到一半离开页面再回来，不会从 0 重新数。
+ */
+function useRunningMs(since: number | null): number {
+  const [, tick] = useState(0);
+  useEffect(() => {
+    if (since === null) return;
+    const timer = window.setInterval(() => tick((value) => value + 1), 200);
+    return () => window.clearInterval(timer);
+  }, [since]);
+  return since === null ? 0 : Math.max(0, performance.now() - since);
+}
 
 export function StudioPage() {
   const route = useRoute();
-  const settings = useSettings();
   const voiceStore = useVoices();
   const history = useHistory();
   const config = useEngineConfig().config;
   const toast = useToast();
   const player = usePlayer();
   const preview = useVoicePreview();
+  // 文案、参数、Takes、合成中的状态都在模块级，离开页面再回来还在
+  const studio = useStudio();
 
-  const [provider, setProvider] = useState<ProviderId>(settings.defaultProvider);
-  // 打开时先恢复上次在这个引擎上用的音色
-  const [voice, setVoice] = useState<VoiceRef | null>(() => restoreVoice(settings.defaultProvider, settings.lastVoices));
-  const [text, setText] = useState('');
-  const [style, setStyle] = useState('');
-  const [directorOn, setDirectorOn] = useState(false);
-  const [director, setDirector] = useState<Director>(EMPTY_DIRECTOR);
-  const [format, setFormat] = useState<AudioFormat>(settings.defaultFormat);
-  const [mp3Bitrate, setMp3Bitrate] = useState<Mp3Bitrate>(settings.mp3Bitrate);
-  const [sampleRate, setSampleRate] = useState(44100);
-  const [speed, setSpeed] = useState(1);
-  const [mimoSpeed, setMimoSpeed] = useState<MimoSpeed>('normal');
-  const [fishModel, setFishModel] = useState(settings.fishModel);
-
-  const [takes, setTakes] = useState<Take[]>([]);
-  const [busyProviders, setBusyProviders] = useState<ProviderId[]>([]);
-  const [received, setReceived] = useState<Partial<Record<ProviderId, number>>>({});
-  const [errors, setErrors] = useState<Partial<Record<ProviderId, unknown>>>({});
+  // 这几样只属于当前这次显示，不需要跨页面保留
   const [panelTab, setPanelTab] = useState<PanelTab>('config');
   const [pickerOpen, setPickerOpen] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
+  const [confirmClearText, setConfirmClearText] = useState(false);
+  const [confirmClearTakes, setConfirmClearTakes] = useState(false);
 
-  const abortRef = useRef<AbortController | null>(null);
   const textRef = useRef<HTMLTextAreaElement | null>(null);
   const actionBarRef = useRef<HTMLDivElement | null>(null);
-  const voiceListRef = useRef<VoiceRef[]>([]);
-  const takesRef = useRef<Take[]>([]);
-  const seqRef = useRef(0);
-  const mountedRef = useRef(true);
 
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  useEffect(() => {
-    voiceListRef.current = voiceStore.voices.map((item) => ({ kind: item.kind, id: item.id, name: item.name }));
-  }, [voiceStore.voices]);
-
-  useEffect(() => {
-    takesRef.current = takes;
-  }, [takes]);
+  // 页面显示着的时候，刚生成的音频才自动播放
+  useStudioMounted();
 
   const closeTags = useCallback(() => setTagsOpen(false), []);
   const closePicker = useCallback(() => setPickerOpen(false), []);
   useDismiss(tagsOpen, actionBarRef, closeTags);
 
+  const { provider, voice, text, speed } = studio;
+  const format = studio.formats[provider];
   const adapter = getProvider(provider);
   const configured = Boolean(config?.providers?.[provider]?.configured);
   const mimoReady = Boolean(config?.providers?.mimo?.configured);
   const fishReady = Boolean(config?.providers?.fish?.configured);
   const wantsSampleRate = provider === 'fish' && sampleRatesFor(format).length > 0;
-  const busy = busyProviders.length > 0;
-  const elapsed = useElapsed(busy);
-  const styleInstruction = directorOn ? formatDirector(director) : style.trim();
+  const busy = studio.busyProviders.length > 0;
+  const elapsed = useRunningMs(studio.busySince);
   const charCount = text.replace(/\s/g, '').length;
   const hasText = text.trim().length > 0;
 
@@ -260,290 +196,60 @@ export function StudioPage() {
 
   const formatBadge =
     provider === 'fish' && format === 'mp3'
-      ? `MP3 · ${mp3Bitrate} kbps`
+      ? `MP3 · ${studio.mp3Bitrate} kbps`
       : wantsSampleRate
-        ? `${FORMAT_LABELS[format]} · ${formatKHz(sampleRate)}`
+        ? `${FORMAT_LABELS[format]} · ${formatKHz(studio.sampleRate)}`
         : FORMAT_LABELS[format];
 
-  /** 从音频库“复用参数”过来时还原整份配置。 */
-  const applyReuse = useCallback(
-    (entry: HistoryEntry) => {
-      setProvider(entry.provider);
-      setText(entry.text);
-      setStyle(entry.style);
-      setDirectorOn(false);
-      setDirector(EMPTY_DIRECTOR);
-      setFormat(entry.format);
-      setMp3Bitrate(entry.mp3Bitrate ?? 128);
-      setSampleRate(entry.sampleRate ?? 44100);
-      setFishModel(entry.fishModel ?? settings.fishModel);
-      setSpeed(entry.speed ?? 1);
-      setMimoSpeed(speedToMimoSpeed(entry.speed));
+  // 引擎配置读回来以后：默认引擎没有密钥而另一家有时，切到能用的那一家（每次会话只做一次）
+  useEffect(() => {
+    ensureEngineUsable();
+  }, [config]);
 
-      if (entry.voiceKind === 'preset' || entry.voiceKind === 'fish-model') {
-        setVoice({ kind: entry.voiceKind, id: entry.voiceId, name: entry.voiceName });
-        return;
-      }
-      const local = voiceListRef.current.find((item) => item.id === entry.voiceId);
-      if (local) {
-        setVoice({ kind: entry.voiceKind, id: entry.voiceId, name: local.name });
-      } else {
-        setVoice(restoreVoice(entry.provider, getSettings().lastVoices));
-        toast.error(`音色「${entry.voiceName}」已被删除，已换回这个引擎上次用的音色。`);
-      }
-    },
-    [settings.fishModel, toast],
-  );
+  // 生成过程中的提示（例如“Fish 模型已自动重建”）：页面在的时候弹出来
+  const notes = studio.notes;
+  useEffect(() => {
+    for (const note of drainNotes()) toast.info(note);
+  }, [notes, toast]);
 
-  // 其它页面通过地址参数（#/studio?provider=…&kind=…&id=…）把音色带进来
+  // 其它页面通过地址参数（#/studio?provider=…&kind=…&id=…）把音色带进来，或者从音频库“复用参数”。
+  // 两者都是一次性的意图：地址参数用完就从地址栏拿掉（只改当前这条历史记录，不新增），
+  // 否则之后换了引擎、换了音色，一刷新又被改回去
   useEffect(() => {
     if (route.page !== 'studio') return;
-
     const routeProvider = route.params.get('provider');
-    if (routeProvider === 'mimo' || routeProvider === 'fish') setProvider(routeProvider);
-
     const kind = route.params.get('kind') as VoiceKind | null;
     const id = route.params.get('id');
-    if (kind && id) {
-      if (kind === 'preset' || kind === 'fish-model') {
-        setVoice({ kind, id, name: route.params.get('name') ?? id });
-      } else {
-        // 本地音色的名称以音色库为准，地址里的可能已经过期
-        void getVoice(id).then((local) => {
-          if (local) setVoice({ kind, id, name: local.name });
-          else toast.error('找不到这个音色，它可能已经被删除。');
-        });
-      }
+    if (routeProvider === 'mimo' || routeProvider === 'fish' || (kind && id)) {
+      applyRouteVoice(routeProvider === 'mimo' || routeProvider === 'fish' ? routeProvider : null, kind, id, route.params.get('name'));
+      window.history.replaceState(window.history.state, '', '#/studio');
     }
-
     const reuse = takeStashed<HistoryEntry>();
     if (reuse) applyReuse(reuse);
-  }, [route, toast, applyReuse]);
+  }, [route]);
 
-  // 切换引擎后：当前音色在新引擎上也能用就保持不动；用不了先换回这个引擎上次用的，再不行才换默认音色。
-  // 格式不支持就回到 MP3。首次渲染不算“切换”，所以拿上一轮的引擎比对一下
-  const previousProviderRef = useRef(provider);
-  useEffect(() => {
-    if (previousProviderRef.current === provider) return;
-    previousProviderRef.current = provider;
-    if (!AUDIO_FORMATS[provider].includes(format)) setFormat('mp3');
-    if (voice && voiceCompatibility(voice, provider).ok) return;
-    setVoice(restoreVoice(provider, getSettings().lastVoices));
-  }, [provider, voice, format]);
-
-  // 记住每个引擎各自上次用的音色：下次打开创作台、或者切回这个引擎时直接恢复
-  useEffect(() => {
-    if (!voice || !voiceCompatibility(voice, provider).ok) return;
-    const remembered = getSettings().lastVoices[provider];
-    if (remembered && remembered.kind === voice.kind && remembered.id === voice.id) return;
-    updateSettings({
-      lastVoices: { ...getSettings().lastVoices, [provider]: { kind: voice.kind, id: voice.id, name: voice.name } },
+  const applyTag = useCallback((tag: StyleTag) => {
+    const insertion = insertStyleTag(textRef.current, getStudio().text, tag);
+    setText(insertion.value);
+    setTagsOpen(false);
+    requestAnimationFrame(() => {
+      textRef.current?.focus();
+      textRef.current?.setSelectionRange(insertion.caret, insertion.caret);
     });
-  }, [voice, provider]);
-
-  // 恢复出来的如果是本地音色，它可能已经被删了：打开时确认一下，不在了就退回默认
-  useEffect(() => {
-    const initial = voice;
-    if (!initial || (initial.kind !== 'sample' && initial.kind !== 'design')) return;
-    if (getSettings().lastVoices[provider]?.id !== initial.id) return;
-    let cancelled = false;
-    void getVoice(initial.id).then(
-      (local) => {
-        // 期间用户已经换了别的音色，就不再动
-        if (cancelled || local) return;
-        setVoice((current) => (current?.id === initial.id ? restoreVoice(provider, { mimo: null, fish: null }) : current));
-      },
-      // 读不到音色库时先保留：真有问题，合成的时候会把原因报出来
-      () => undefined,
-    );
-    return () => {
-      cancelled = true;
-    };
   }, []);
-
-  // 换格式后采样率可能不在可选范围内（例如 MP3 只有 44.1k / 32k）
-  useEffect(() => {
-    const allowed = sampleRatesFor(format);
-    if (allowed.length && !allowed.includes(sampleRate)) setSampleRate(allowed[0]);
-  }, [format]);
-
-  /** 用指定的引擎合成一次，成功后整理成一条 Take。seq 是这次生成的编号，由 run 按发起顺序分配。 */
-  const synthesizeFor = useCallback(
-    async (target: ProviderId, content: string, signal: AbortSignal, seq: number): Promise<Take> => {
-      const source = voice;
-      if (!source) throw new ProviderError('请先选择一个音色。', 'VOICE_REQUIRED');
-
-      const compatibility = voiceCompatibility(source, target);
-      if (!compatibility.ok) throw new ProviderError(compatibility.reason, 'VOICE_UNSUPPORTED');
-      if (!config?.providers?.[target]?.configured) {
-        throw new ProviderError(`${PROVIDER_NAMES[target]} 还没有配置密钥，暂时无法合成。`, 'NOT_CONFIGURED');
-      }
-
-      // 双引擎对比时格式取两家都支持的；单引擎时沿用用户的选择
-      const targetFormat = AUDIO_FORMATS[target].includes(format) ? format : 'mp3';
-      const useSampleRate = target === 'fish' && sampleRatesFor(targetFormat).length > 0;
-      const speedValue = target === 'fish' ? speed : MIMO_SPEED_VALUE[mimoSpeed];
-
-      const outcome = await getProvider(target).synthesize(source, content, {
-        format: targetFormat,
-        sampleRate: useSampleRate ? sampleRate : undefined,
-        mp3Bitrate: targetFormat === 'mp3' ? mp3Bitrate : undefined,
-        speed: speedValue,
-        style: styleInstruction || undefined,
-        fishModel,
-        signal,
-        onProgress: (bytes) => setReceived((previous) => ({ ...previous, [target]: bytes })),
-      });
-      // 取消可能发生在音频已经返回、但还没保存的瞬间，这里统一拦下
-      signal.throwIfAborted();
-
-      // 时长和波形来自同一次解码；PCM 这类浏览器解不了的格式退回读 WAV 头，再不行记 0
-      const analysis = await analyzeBlob(outcome.audio);
-      const durationMs = analysis?.durationMs ?? (await probeAudio(outcome.audio).catch(() => null))?.durationMs ?? 0;
-
-      let historyId: string | undefined;
-      if (settings.autoSaveHistory) {
-        historyId = uid();
-        await addHistory(
-          {
-            id: historyId,
-            createdAt: Date.now(),
-            provider: target,
-            model: outcome.model,
-            voiceKind: source.kind,
-            voiceId: source.id,
-            voiceName: source.name,
-            text: content,
-            style: styleInstruction,
-            fishModel: target === 'fish' ? fishModel : undefined,
-            format: outcome.format,
-            sampleRate: useSampleRate ? sampleRate : undefined,
-            mp3Bitrate: outcome.format === 'mp3' ? mp3Bitrate : undefined,
-            speed: speedValue,
-            durationMs,
-            elapsedMs: outcome.elapsedMs,
-            sizeBytes: outcome.audio.size,
-            mime: outcome.mime,
-          },
-          outcome.audio,
-        );
-      }
-
-      return {
-        id: `take:${seq}`,
-        seq,
-        title: truncate(content, 40),
-        subtitle: `${PROVIDER_NAMES[target]} · ${source.name}`,
-        provider: target,
-        voice: source,
-        text: content,
-        blob: outcome.audio,
-        format: outcome.format,
-        filename: audioFilename(source.name, outcome.format, outcome.mime),
-        model: outcome.model,
-        elapsedMs: outcome.elapsedMs,
-        durationMs,
-        peaks: analysis?.peaks,
-        historyId,
-        starred: false,
-        note: outcome.note,
-        finalText: outcome.finalText,
-      };
-    },
-    [voice, config, format, sampleRate, mp3Bitrate, speed, mimoSpeed, styleInstruction, fishModel, settings.autoSaveHistory],
-  );
-
-  /** 用给定的引擎各合成一次。一次成功一条 Take；哪个引擎失败就单独记下哪个的错误。 */
-  const run = useCallback(
-    async (targets: ProviderId[]) => {
-      const content = text.trim();
-      if (!voice || !content || targets.length === 0) return;
-
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setBusyProviders(targets);
-    setErrors({});
-    setReceived({});
-
-    // Take 的编号按发起顺序分配，而不是按返回的先后：A/B 时 Fish 那一轨排在上面、也是自动播放的那一轨，
-    // 不会因为哪家先返回而调换。失败的请求会空出一个编号，无伤大雅
-    const numbers = new Map<ProviderId, number>();
-    targets.forEach((target, index) => {
-      numbers.set(target, seqRef.current + targets.length - index);
-    });
-    seqRef.current += targets.length;
-
-    const settled = await Promise.allSettled(targets.map((target) => synthesizeFor(target, content, controller.signal, numbers.get(target) ?? 0)));
-      // 期间被取消或被新一次请求取代：收尾工作已经交给对方，这里直接退出
-      if (abortRef.current !== controller) return;
-      abortRef.current = null;
-      setBusyProviders([]);
-
-      const fresh: Take[] = [];
-      const failures: Partial<Record<ProviderId, unknown>> = {};
-      settled.forEach((result, index) => {
-        if (result.status === 'fulfilled') fresh.push(result.value);
-        else if (!isAbortError(result.reason)) failures[targets[index]] = result.reason;
-      });
-      fresh.sort((left, right) => right.seq - left.seq);
-
-      if (fresh.length > 0) {
-        const next = [...fresh, ...takesRef.current];
-        takesRef.current = next;
-        setTakes(next);
-        const note = fresh.find((take) => take.note)?.note;
-        if (note) toast.info(note);
-        // 做完直接听最新的一轨。用户已经离开创作台的话就不出声了
-        if (mountedRef.current) playTrack(fresh[0], next);
-      }
-      setErrors(failures);
-    },
-    [text, voice, synthesizeFor, toast],
-  );
-
-  const cancel = () => {
-    abortRef.current?.abort();
-    abortRef.current = null;
-    setBusyProviders([]);
-    setReceived({});
-  };
-
-  const applyTag = useCallback(
-    (tag: StyleTag) => {
-      const insertion = insertStyleTag(textRef.current, text, tag);
-      setText(insertion.value);
-      setTagsOpen(false);
-      requestAnimationFrame(() => {
-        textRef.current?.focus();
-        textRef.current?.setSelectionRange(insertion.caret, insertion.caret);
-      });
-    },
-    [text],
-  );
 
   const handleKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (event.key !== 'Enter' || (!event.metaKey && !event.ctrlKey)) return;
     event.preventDefault();
-    void run([provider]);
-  };
-
-  const pickVoice = (next: VoiceRef, engine: ProviderId | null) => {
-    setVoice(next);
-    if (engine) setProvider(engine);
-    setPickerOpen(false);
+    // 和“生成语音”按钮是同一个门槛：合成中、没选音色、没写文案、引擎没配密钥时都不响应。
+    // 尤其是合成中：放行的话会取消正在进行的这一次，再重新发起，界面上还看不出来
+    if (generateReason !== null) return;
+    run([provider]);
   };
 
   const playTake = (take: Take) => {
     if (player.currentId === take.id) togglePlay();
-    else playTrack(take, takesRef.current);
-  };
-
-  const toggleStar = (take: Take) => {
-    const starred = !take.starred;
-    setTakes((previous) => previous.map((item) => (item.id === take.id ? { ...item, starred } : item)));
-    if (!take.historyId) return;
-    void patchHistory(take.historyId, { favorite: starred }).catch(() => toast.error('已在这里标上星标，但没能同步到音频库。'));
+    else playTrack(take, studio.takes);
   };
 
   const downloadTake = (take: Take) => {
@@ -576,14 +282,11 @@ export function StudioPage() {
             </span>
             <button
               type="button"
-              onClick={() => {
-                setText('');
-                textRef.current?.focus();
-              }}
+              onClick={() => setConfirmClearText(true)}
               disabled={!text}
               className="inline-flex items-center gap-1 text-faint transition-colors hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none disabled:opacity-40"
             >
-              清空
+              清空文案
               <X className="size-3.5" aria-hidden />
             </button>
           </div>
@@ -607,15 +310,17 @@ export function StudioPage() {
 
           {busy && (
             <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
-              {busyProviders.map((target) => (
+              {studio.busyProviders.map((target) => (
                 <span key={target} className="inline-flex items-center gap-1.5">
                   <ProviderDot provider={target} />
                   {PROVIDER_NAMES[target]} 合成中
-                  {received[target] !== undefined && <span className="tabular-nums text-faint">· 已接收 {formatBytes(received[target])}</span>}
+                  {studio.received[target] !== undefined && <span className="tabular-nums text-faint">· 已接收 {formatBytes(studio.received[target])}</span>}
                 </span>
               ))}
               <span className="tabular-nums text-faint">已等待 {formatElapsed(elapsed)}</span>
-              {busyProviders.length === 1 && provider === 'mimo' && <span className="text-faint">文本越长等待越久</span>}
+              {studio.busyProviders.length === 1 && studio.busyProviders[0] === 'mimo' && (
+                <span className="text-faint">文本越长等待越久</span>
+              )}
             </div>
           )}
 
@@ -677,9 +382,12 @@ export function StudioPage() {
                   size="sm"
                   icon={<ArrowLeftRight className="size-3.5" aria-hidden />}
                   disabled={busy || abReason !== null}
-                  title={abReason ?? undefined}
-                  // Fish 排在前面请求：它是优先引擎，那一轨在上面、也先自动播放
-                  onClick={() => void run(['fish', 'mimo'])}
+                  title={
+                    abReason ??
+                    '两家各合成一轨，用的是同一段风格指令，语速按同一档换算；哪家的先返回就先自动播放哪一轨'
+                  }
+                  // Fish 排在前面：它是优先引擎，那一轨固定在列表上面
+                  onClick={() => run(['fish', 'mimo'])}
                 >
                   双引擎 A/B 对比
                 </Button>
@@ -694,7 +402,7 @@ export function StudioPage() {
                   icon={<AudioLines className="size-4" aria-hidden />}
                   disabled={generateReason !== null}
                   title={generateReason ?? undefined}
-                  onClick={() => void run([provider])}
+                  onClick={() => run([provider])}
                 >
                   {busy ? (
                     '合成中…'
@@ -709,23 +417,25 @@ export function StudioPage() {
             </div>
           </div>
 
-          {Object.entries(errors).map(([target, cause]) => (
+          {Object.entries(studio.failures).map(([target, failure]) => (
             <ErrorBar
               key={target}
-              error={cause}
+              error={failure.error}
               className="mt-3"
-              onRetry={() => void run([target as ProviderId])}
+              // 按钮用的是此刻面板上的内容（用户多半已经照着提示改过了），所以不叫“重试”
+              retryLabel="重新生成"
+              onRetry={() => retry(target as ProviderId)}
             />
           ))}
         </div>
 
         <TakesList
-          takes={takes}
+          takes={studio.takes}
           currentId={player.currentId}
           onPlay={playTake}
           onStar={toggleStar}
           onDownload={downloadTake}
-          onClear={() => setTakes([])}
+          onClear={() => setConfirmClearTakes(true)}
         />
       </section>
 
@@ -760,13 +470,27 @@ export function StudioPage() {
                 <Segmented
                   fill
                   value={provider}
-                  onChange={setProvider}
+                  onChange={switchEngine}
                   options={[
                     { value: 'fish', label: <EngineOption provider="fish" /> },
                     { value: 'mimo', label: <EngineOption provider="mimo" /> },
                   ]}
                 />
               </div>
+
+              {/* 为什么音色或者引擎和刚才选的不一样了，写在这里，不只是一闪而过的提示 */}
+              {studio.notice !== null && (
+                <Alert
+                  tone="info"
+                  action={
+                    <Button size="sm" onClick={dismissNotice}>
+                      知道了
+                    </Button>
+                  }
+                >
+                  {studio.notice}
+                </Alert>
+              )}
 
               {!configured && (
                 <Alert tone="warning" title="尚未配置密钥">
@@ -803,17 +527,16 @@ export function StudioPage() {
 
               <StyleSection
                 provider={provider}
-                style={style}
+                style={studio.style}
                 onStyle={setStyle}
-                directorOn={directorOn}
+                onPreset={applyStylePreset}
+                directorOn={studio.directorOn}
                 onDirectorOn={setDirectorOn}
-                director={director}
+                director={studio.director}
                 onDirector={setDirector}
-                mimoSpeed={mimoSpeed}
-                onMimoSpeed={setMimoSpeed}
                 speed={speed}
                 onSpeed={setSpeed}
-                fishModel={fishModel}
+                fishModel={studio.fishModel}
                 onFishModel={setFishModel}
               />
 
@@ -821,9 +544,9 @@ export function StudioPage() {
                 provider={provider}
                 format={format}
                 onFormat={setFormat}
-                mp3Bitrate={mp3Bitrate}
+                mp3Bitrate={studio.mp3Bitrate}
                 onMp3Bitrate={setMp3Bitrate}
-                sampleRate={sampleRate}
+                sampleRate={studio.sampleRate}
                 onSampleRate={setSampleRate}
               />
             </div>
@@ -833,7 +556,41 @@ export function StudioPage() {
         </div>
       </aside>
 
-      <VoicePickerDialog open={pickerOpen} onClose={closePicker} current={voice} onPick={pickVoice} />
+      <VoicePickerDialog
+        open={pickerOpen}
+        onClose={closePicker}
+        current={voice}
+        onPick={(next, engine) => {
+          chooseVoice(next, engine);
+          setPickerOpen(false);
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmClearText}
+        title="清空文案"
+        message="当前文案会被清空，无法撤销。已经生成的 Takes 不受影响。"
+        confirmLabel="清空"
+        danger
+        onConfirm={() => {
+          clearText();
+          setConfirmClearText(false);
+          textRef.current?.focus();
+        }}
+        onClose={() => setConfirmClearText(false)}
+      />
+      <ConfirmDialog
+        open={confirmClearTakes}
+        title="清空列表"
+        message={`将移除列表里的 ${studio.takes.length} 轨。开启了自动保存的，音频仍然在音频库里；没有开启的会一并丢失。`}
+        confirmLabel="清空列表"
+        danger
+        onConfirm={() => {
+          clearTakes();
+          setConfirmClearTakes(false);
+        }}
+        onClose={() => setConfirmClearTakes(false)}
+      />
     </div>
   );
 }
@@ -928,17 +685,17 @@ function VoiceCard({
 /**
  * 引擎各自的参数。两家引擎能调的东西不一样，所以按引擎切换整块内容：
  * MiMo 是自然语言的导演指令 + 三档语速；Fish 是风格提示 + 模型 + 连续语速。
+ * 语速其实只有一个连续值：MiMo 面板上显示的是它落在哪一档，选某一档就是把它设成那一档对应的值。
  */
 function StyleSection({
   provider,
   style,
   onStyle,
+  onPreset,
   directorOn,
   onDirectorOn,
   director,
   onDirector,
-  mimoSpeed,
-  onMimoSpeed,
   speed,
   onSpeed,
   fishModel,
@@ -947,12 +704,11 @@ function StyleSection({
   provider: ProviderId;
   style: string;
   onStyle: (style: string) => void;
+  onPreset: (preset: StylePreset) => void;
   directorOn: boolean;
   onDirectorOn: (on: boolean) => void;
   director: Director;
   onDirector: (director: Director) => void;
-  mimoSpeed: MimoSpeed;
-  onMimoSpeed: (speed: MimoSpeed) => void;
   speed: number;
   onSpeed: (speed: number) => void;
   fishModel: string;
@@ -967,14 +723,8 @@ function StyleSection({
 
       <div className="flex flex-wrap gap-1.5">
         {presets.map((preset) => (
-          <Chip
-            key={preset.label}
-            active={style.trim() === preset.text}
-            onClick={() => {
-              onStyle(preset.text);
-              if (directorOn) onDirectorOn(false);
-            }}
-          >
+          // 选中的预设再点一次是取消，会还给自己上次写的那句，所以点错了也不丢东西
+          <Chip key={preset.label} active={style.trim() === preset.text} onClick={() => onPreset(preset)}>
             {preset.label}
           </Chip>
         ))}
@@ -1042,15 +792,17 @@ function StyleSection({
           <PanelLabel label="语速" />
           <Segmented
             fill
-            value={mimoSpeed}
-            onChange={onMimoSpeed}
+            value={mimoSpeedOf(speed)}
+            onChange={(next) => onSpeed(MIMO_SPEED_VALUE[next])}
             options={[
               { value: 'slow', label: '慢' },
               { value: 'normal', label: '正常' },
               { value: 'fast', label: '快' },
             ]}
           />
-          <p className="mt-1.5 text-xs leading-relaxed text-faint">MiMo 没有语速参数，这一档会转换成一句文字指令附加到风格里。</p>
+          <p className="mt-1.5 text-xs leading-relaxed text-faint">
+            MiMo 没有连续的语速参数，只有这三档，会转换成一句文字指令附加到风格里。双引擎对比时按同一个语速换算。
+          </p>
         </div>
       )}
     </div>
@@ -1235,7 +987,7 @@ function TakesList({
         </div>
         <div className="flex items-center gap-3 text-[11px] text-faint">
           <span className="hidden sm:inline">
-            {takes.length > 0 ? '同一文案可以反复调参对比，点任意一轨试听' : '每一轨都会留在这里，方便反复对比'}
+            {takes.length > 0 ? '同一文案可以反复调参对比，点任意一轨试听；换了文案的地方会有一条分隔线' : '每一轨都会留在这里，方便反复对比'}
           </span>
           {takes.length > 0 && (
             <button
@@ -1243,7 +995,7 @@ function TakesList({
               onClick={onClear}
               className="transition-colors hover:text-ink hover:underline focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none"
             >
-              清空
+              清空列表
             </button>
           )}
         </div>
@@ -1255,11 +1007,13 @@ function TakesList({
         </p>
       ) : (
         <ul className="space-y-2">
-          {takes.map((take) => (
+          {takes.map((take, index) => (
             <TakeRow
               key={take.id}
               take={take}
               active={currentId === take.id}
+              // 列表是新的在上：和上面那一轨文案不同，说明从这里往下是另一段文案
+              startsBlock={index === 0 || takes[index - 1].text !== take.text}
               onPlay={() => onPlay(take)}
               onStar={() => onStar(take)}
               onDownload={() => onDownload(take)}
@@ -1271,22 +1025,29 @@ function TakesList({
   );
 }
 
+/**
+ * 列表里的一轨。第一行是编号、引擎、音色、波形；第二行写明这段是哪段文案、用了什么参数，
+ * 否则调了几次参之后分不清哪一轨是哪一轨。
+ */
 function TakeRow({
   take,
   active,
+  startsBlock,
   onPlay,
   onStar,
   onDownload,
 }: {
   take: Take;
   active: boolean;
+  /** 这一轨是不是一段文案的头一轨（往下方向）。是的话上面加一条分隔线。 */
+  startsBlock: boolean;
   onPlay: () => void;
   onStar: () => void;
   onDownload: () => void;
 }) {
+  const excerpt = truncate(take.text, 36);
   const details = [
-    take.model,
-    take.format ? FORMAT_LABELS[take.format] : '',
+    take.summary,
     take.blob ? formatBytes(take.blob.size) : '',
     `耗时 ${formatElapsed(take.elapsedMs)}`,
   ]
@@ -1294,12 +1055,12 @@ function TakeRow({
     .join(' · ');
 
   return (
-    <li>
+    <li className={cn(!startsBlock && 'border-t border-line pt-2')}>
       <div
         role="button"
         tabIndex={0}
         aria-label={`播放 Take #${take.seq}`}
-        title={details}
+        title={`${take.text}\n\n${details}`}
         onClick={onPlay}
         onKeyDown={(event) => {
           // 焦点在里面的星标 / 下载按钮上时，按键是给按钮的，不触发行本身的播放
@@ -1310,46 +1071,57 @@ function TakeRow({
           }
         }}
         className={cn(
-          'flex w-full items-center gap-3 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none',
+          'w-full rounded-xl border px-3 py-2 text-left transition-colors focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none',
           active ? 'border-accent/60 bg-surface' : 'border-line bg-surface hover:bg-surface-2',
         )}
       >
-        <span
-          className={cn(
-            'shrink-0 rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums',
-            active ? 'bg-accent text-on-accent' : 'bg-surface-2 text-muted',
-          )}
-        >
-          Take #{take.seq}
-        </span>
-        {take.provider && (
-          <span className="flex min-w-0 items-center gap-1.5 text-xs">
-            <ProviderDot provider={take.provider} />
-            <span className="truncate text-ink">{PROVIDER_NAMES[take.provider]}</span>
-            <span className="text-faint">·</span>
-            <span className="truncate text-muted">{take.voice.name}</span>
-          </span>
-        )}
-        <div className="hidden min-w-[96px] max-w-[34%] flex-1 sm:block">
-          <Waveform track={take} bars={56} height="h-7" />
-        </div>
-        <span className="ml-auto shrink-0 text-xs tabular-nums text-muted">
-          {(take.durationMs ?? 0) > 0 ? formatDuration(take.durationMs ?? 0) : take.format ? FORMAT_LABELS[take.format] : ''}
-        </span>
-        {/* 这两个按钮在可点的整行里面，拦住冒泡，免得点星标触发了播放 */}
-        <span className="flex shrink-0 items-center" onClick={(event) => event.stopPropagation()}>
-          <IconButton
-            label={take.starred ? '取消星标' : '星标'}
-            aria-pressed={take.starred}
-            onClick={onStar}
-            className={take.starred ? 'text-accent hover:text-accent' : undefined}
+        <div className="grid grid-cols-[4.25rem_minmax(0,1fr)] items-center gap-x-3 gap-y-1">
+          <span
+            className={cn(
+              'justify-self-start rounded-md px-2 py-0.5 text-xs font-semibold tabular-nums',
+              active ? 'bg-accent text-on-accent' : 'bg-surface-2 text-muted',
+            )}
           >
-            <Star className={cn('size-4', take.starred && 'fill-current')} aria-hidden />
-          </IconButton>
-          <IconButton label="下载" onClick={onDownload}>
-            <Download className="size-4" aria-hidden />
-          </IconButton>
-        </span>
+            Take #{take.seq}
+          </span>
+
+          <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+            {take.provider && (
+              <span className="flex min-w-0 items-center gap-1.5 text-xs">
+                <ProviderDot provider={take.provider} />
+                <span className="truncate text-ink">{PROVIDER_NAMES[take.provider]}</span>
+                <span className="text-faint">·</span>
+                <span className="truncate text-muted">{take.voice.name}</span>
+              </span>
+            )}
+            <div className="hidden min-w-[96px] max-w-[34%] flex-1 sm:block">
+              <Waveform track={take} bars={56} height="h-7" />
+            </div>
+            <span className="ml-auto shrink-0 text-xs tabular-nums text-muted">
+              {(take.durationMs ?? 0) > 0 ? formatDuration(take.durationMs ?? 0) : take.format ? FORMAT_LABELS[take.format] : ''}
+            </span>
+            {/* 这两个按钮在可点的整行里面，拦住冒泡，免得点星标触发了播放 */}
+            <span className="flex shrink-0 items-center" onClick={(event) => event.stopPropagation()}>
+              <IconButton
+                label={take.starred ? '取消星标' : '星标'}
+                aria-pressed={take.starred}
+                onClick={onStar}
+                className={take.starred ? 'text-accent hover:text-accent' : undefined}
+              >
+                <Star className={cn('size-4', take.starred && 'fill-current')} aria-hidden />
+              </IconButton>
+              <IconButton label="下载" onClick={onDownload}>
+                <Download className="size-4" aria-hidden />
+              </IconButton>
+            </span>
+          </div>
+
+          <p className="col-start-2 min-w-0 truncate text-xs text-faint">
+            <span className="text-muted">「{excerpt}」</span>
+            {' · '}
+            {take.summary}
+          </p>
+        </div>
       </div>
     </li>
   );
