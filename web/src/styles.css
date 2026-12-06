@@ -55,23 +55,24 @@
   --elevation: rgba(27, 24, 20, 0.14);
   --glass-rim: rgba(255, 255, 255, 0.86);
 
-  /* 亮色「晴光」排版气质：人文出版 × 书卷稿纸 */
-  --font-ui: "Plus Jakarta Sans", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", "Noto Sans SC", system-ui,
-    -apple-system, "Segoe UI", sans-serif;
-  --font-display: "Newsreader", "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", "STSong", Georgia, serif;
-  --font-editor: "Newsreader", "Bookerly", "Source Han Serif SC", "Noto Serif CJK SC", "Songti SC", "STSong", "SimSun",
-    Georgia, serif;
-  --font-meta: "Plus Jakarta Sans", "PingFang SC", "HarmonyOS Sans SC", system-ui, sans-serif;
-  --display-weight: 500;
-  --display-tracking: -0.024em;
-  --ui-tracking: 0em;
-  --label-tracking: 0.02em;
+  /* 统一苹果中文官网风格无衬线体（SF Pro / PingFang SC / 思源黑体 Noto Sans SC），字重更扎实清晰 */
+  --font-apple: "SF Pro SC", "SF Pro Display", "SF Pro Text", "PingFang SC", "Noto Sans SC", "Inter",
+    "HarmonyOS Sans SC", "Microsoft YaHei", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-ui: var(--font-apple);
+  --font-display: var(--font-apple);
+  --font-editor: var(--font-apple);
+  --font-meta: var(--font-apple);
+  --display-weight: 600;
+  --display-tracking: -0.022em;
+  --ui-weight: 500;
+  --ui-tracking: -0.01em;
+  --label-tracking: 0.01em;
   --label-size: 12px;
   --label-transform: none;
-  --meta-tracking: 0.015em;
-  --editor-size: 19px;
-  --editor-leading: 1.94;
-  --editor-tracking: 0.005em;
+  --meta-tracking: 0em;
+  --editor-size: 17px;
+  --editor-leading: 1.85;
+  --editor-tracking: 0em;
 }
 
 .dark {
@@ -113,22 +114,22 @@
   --elevation: rgba(0, 0, 0, 0.56);
   --glass-rim: rgba(255, 255, 255, 0.2);
 
-  /* 暗色「夜幕」排版气质：精密声学控制室 × 现代瑞士网格 */
-  --font-ui: "Inter", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system,
-    "Segoe UI", sans-serif;
-  --font-display: "Space Grotesk", "Inter", "HarmonyOS Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
-  --font-editor: "Inter", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
-  --font-meta: "JetBrains Mono", "Cascadia Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  /* 暗色同样使用统一的现代无衬线字体，保持清爽扎实的中文字重与清晰层级 */
+  --font-ui: var(--font-apple);
+  --font-display: var(--font-apple);
+  --font-editor: var(--font-apple);
+  --font-meta: var(--font-apple);
   --display-weight: 600;
   --display-tracking: -0.022em;
-  --ui-tracking: -0.008em;
-  --label-tracking: 0.08em;
-  --label-size: 11px;
-  --label-transform: uppercase;
-  --meta-tracking: 0.03em;
-  --editor-size: 17.5px;
-  --editor-leading: 1.82;
-  --editor-tracking: 0.012em;
+  --ui-weight: 500;
+  --ui-tracking: -0.01em;
+  --label-tracking: 0.02em;
+  --label-size: 12px;
+  --label-transform: none;
+  --meta-tracking: 0em;
+  --editor-size: 17px;
+  --editor-leading: 1.85;
+  --editor-tracking: 0em;
 }
 
 @theme inline {
@@ -207,6 +208,7 @@
 .type-editor {
   font-family: var(--font-editor);
   font-size: var(--editor-size);
+  font-weight: 400;
   line-height: var(--editor-leading);
   letter-spacing: var(--editor-tracking);
 }
@@ -260,6 +262,7 @@
     background-color: var(--bg);
     color: var(--ink);
     font-family: var(--font-ui);
+    font-weight: var(--ui-weight);
     letter-spacing: var(--ui-tracking);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
