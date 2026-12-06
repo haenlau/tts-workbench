@@ -7,7 +7,7 @@ import { ErrorBar } from '../components/ErrorBar';
 import { PROVIDER_LABELS, ProviderBadge } from '../components/ProviderBadge';
 import { TrackRow } from '../components/TrackRow';
 import { useToast } from '../components/Toast';
-import { Alert, Badge, Button, Card, EmptyState, Field, Input, Segmented, Select, Textarea, Toggle } from '../components/ui';
+import { Alert, Badge, Button, Card, EmptyState, Field, GlassOptionSelect, Input, Segmented, Textarea, Toggle } from '../components/ui';
 import { formatElapsed, isAbortError, safeFileName, uid } from '../lib/format';
 import { useElapsed } from '../lib/hooks';
 import { navigate } from '../lib/router';
@@ -188,7 +188,7 @@ export function DesignPanel() {
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)]">
         <section className="space-y-4">
-          <Card className="space-y-3 p-4">
+          <Card glass className="space-y-3 rounded-[24px] p-4 sm:p-5">
             <Field label="引擎">
               <Segmented
                 fill
@@ -207,7 +207,7 @@ export function DesignPanel() {
             )}
           </Card>
 
-          <Card className="space-y-4 p-4">
+          <Card glass className="space-y-4 rounded-[24px] p-4 sm:p-5">
             <h3 className="text-xs font-medium text-muted">音色描述</h3>
             <Field
               footer={`${description.length} / ${MAX_DESCRIPTION}`}
@@ -258,7 +258,7 @@ export function DesignPanel() {
             </details>
           </Card>
 
-          <Card className="space-y-4 p-4">
+          <Card glass className="space-y-4 rounded-[24px] p-4 sm:p-5">
             <h3 className="text-xs font-medium text-muted">试听设置</h3>
             <Field label="音色名称" hint="保存到音色库时使用的名字。">
               <Input value={name} onChange={(event) => setName(event.target.value)} maxLength={60} />
@@ -298,15 +298,12 @@ export function DesignPanel() {
                     options={['1', '2', '3', '4'].map((value) => ({ value, label: `${value} 个` }))}
                   />
                 </Field>
-                <Field label="语言">
-                  <Select value={language} onChange={(event) => setLanguage(event.target.value)}>
-                    {FISH_DESIGN_LANGUAGES.map((item) => (
-                      <option key={item.value} value={item.value}>
-                        {item.label}
-                      </option>
-                    ))}
-                  </Select>
-                </Field>
+                <GlassOptionSelect
+                  label="语言"
+                  value={language}
+                  onChange={setLanguage}
+                  options={FISH_DESIGN_LANGUAGES.map((item) => ({ value: item.value, label: item.label }))}
+                />
               </>
             )}
           </Card>

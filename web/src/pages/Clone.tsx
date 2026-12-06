@@ -167,7 +167,7 @@ export function ClonePanel() {
 
   return (
     <div className="space-y-4">
-      <Card className="space-y-3 p-4">
+      <Card glass className="space-y-3 rounded-[24px] p-4 sm:p-5">
         <div>
           <h3 className="text-sm font-semibold text-ink">克隆一个新音色</h3>
           <p className="mt-0.5 text-xs leading-relaxed text-faint">上传一段干净的人声，保存后就能在两家引擎上使用。</p>
@@ -248,7 +248,7 @@ export function ClonePanel() {
         )}
       </Card>
 
-      <Card className="space-y-4 p-4">
+      <Card glass className="space-y-4 rounded-[24px] p-4 sm:p-5">
         <h3 className="text-sm font-semibold text-ink">音色信息</h3>
         <Field label="名称" hint="给这个音色起个容易认出的名字。">
           <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="例如：我的声音" maxLength={60} />

@@ -1,15 +1,62 @@
-import type {
-  ButtonHTMLAttributes,
-  CSSProperties,
-  HTMLAttributes,
-  InputHTMLAttributes,
-  ReactNode,
-  RefAttributes,
-  SelectHTMLAttributes,
-  TextareaHTMLAttributes,
+import {
+  useId,
+  type ButtonHTMLAttributes,
+  type HTMLAttributes,
+  type InputHTMLAttributes,
+  type MouseEvent as ReactMouseEvent,
+  type ReactNode,
+  type RefAttributes,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
 } from 'react';
 import { ChevronDown, CircleAlert, CircleCheck, Info, LoaderCircle, TriangleAlert } from 'lucide-react';
 import { cn } from '../lib/cn';
+import { useTheme } from '../lib/hooks';
+import { RangeSlider } from './liquid-glass/controls/RangeSlider';
+import { Switch } from './liquid-glass/controls/Switch';
+import { GlassButton, type GlassButtonSize } from './liquid-glass/glass-button';
+import { GlassCard } from './liquid-glass/glass-card';
+import type { GlassOptics } from './liquid-glass/glass-layer';
+import { GlassLens } from './liquid-glass/glass-lens';
+import { GlassSelect, type GlassSelectOption } from './liquid-glass/glass-select';
+
+// ------------------------------------------------------------------ 玻璃材质预设（仅通过官方 props 传入）
+
+/** 面板/壳层玻璃光学参数：保持正文清晰可读，同时在边缘保留克制的折射与细高光边线。 */
+export const SHELL_GLASS_OPTICS: GlassOptics = {
+  borderColor: '#ffffff',
+  borderAlpha: 0.42,
+  borderWidth: 0.9,
+  outlineColor: '#1b1814',
+  outlineAlpha: 0.08,
+  outlineWidth: 0.5,
+  dark: {
+    tintColor: '#16171b',
+    tint: 0.62,
+    borderColor: '#ffffff',
+    borderAlpha: 0.28,
+    outlineColor: '#000000',
+    outlineAlpha: 0.22,
+  },
+};
+
+/** 浮层/操作栏玻璃光学参数：更通透，突出前后景深与下方声波/内容的折射。 */
+export const FLOAT_GLASS_OPTICS: GlassOptics = {
+  borderColor: '#ffffff',
+  borderAlpha: 0.52,
+  borderWidth: 1,
+  outlineColor: '#1b1814',
+  outlineAlpha: 0.09,
+  outlineWidth: 0.5,
+  dark: {
+    tintColor: '#191b20',
+    tint: 0.54,
+    borderColor: '#ffffff',
+    borderAlpha: 0.36,
+    outlineColor: '#000000',
+    outlineAlpha: 0.25,
+  },
+};
 
 // ------------------------------------------------------------------ 按钮
 
@@ -23,17 +70,16 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   icon?: ReactNode;
 }
 
-const BUTTON_VARIANTS: Record<ButtonVariant, string> = {
-  primary: 'bg-cta text-on-cta hover:opacity-90',
-  secondary: 'border border-line bg-surface text-ink hover:bg-surface-2',
-  ghost: 'text-muted hover:bg-surface-2 hover:text-ink',
-  danger: 'bg-danger-soft text-danger hover:brightness-95',
+const GHOST_SIZES: Record<ButtonSize, string> = {
+  sm: 'h-8 gap-1.5 px-3 text-xs',
+  md: 'h-10 gap-2 px-4 text-sm',
+  lg: 'h-12 gap-2 px-5 text-[15px]',
 };
 
-const BUTTON_SIZES: Record<ButtonSize, string> = {
-  sm: 'h-8 gap-1.5 px-3 text-xs',
-  md: 'h-9 gap-2 px-4 text-sm',
-  lg: 'h-11 gap-2 px-5 text-base',
+const GLASS_SIZES: Record<ButtonSize, GlassButtonSize> = {
+  sm: 'sm',
+  md: 'md',
+  lg: 'lg',
 };
 
 export function Button({
@@ -45,24 +91,55 @@ export function Button({
   children,
   disabled,
   type = 'button',
+  onClick,
   ...rest
 }: ButtonProps) {
+  const isDisabled = Boolean(disabled || loading);
+  const leading = loading ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : icon;
+
+  if (variant === 'ghost') {
+    return (
+      <button
+        type={type}
+        disabled={isDisabled}
+        onClick={onClick}
+        className={cn(
+          'inline-flex shrink-0 items-center justify-center rounded-full font-medium whitespace-nowrap text-muted transition-colors',
+          'hover:bg-surface-2 hover:text-ink active:scale-[0.98] motion-reduce:active:scale-100',
+          'focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-45',
+          GHOST_SIZES[size],
+          className,
+        )}
+        {...rest}
+      >
+        {leading}
+        {children}
+      </button>
+    );
+  }
+
+  const material = variant === 'secondary' ? 'clear' : 'tinted';
+  const toneClass =
+    variant === 'primary'
+      ? 'bg-cta text-on-cta'
+      : variant === 'danger'
+        ? 'bg-[#9d3828] text-[#fbf8f4] dark:bg-[#bf503d] dark:text-[#fff9f7]'
+        : '';
+
   return (
-    <button
+    <GlassButton
       type={type}
-      disabled={disabled || loading}
-      className={cn(
-        'inline-flex shrink-0 items-center justify-center rounded-lg font-medium whitespace-nowrap transition-colors',
-        'focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none disabled:opacity-50',
-        BUTTON_VARIANTS[variant],
-        BUTTON_SIZES[size],
-        className,
-      )}
+      material={material}
+      size={GLASS_SIZES[size]}
+      icon={leading}
+      iconPosition="start"
+      disabled={isDisabled}
+      onClick={onClick ? (event) => onClick(event as unknown as ReactMouseEvent<HTMLButtonElement>) : undefined}
+      className={cn(toneClass, className)}
       {...rest}
     >
-      {loading ? <LoaderCircle className="size-4 animate-spin" aria-hidden /> : icon}
       {children}
-    </button>
+    </GlassButton>
   );
 }
 
@@ -78,8 +155,9 @@ export function IconButton({
       aria-label={label}
       title={label}
       className={cn(
-        'inline-flex size-8 shrink-0 items-center justify-center rounded-lg text-muted transition-colors',
-        'hover:bg-surface-2 hover:text-ink focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none disabled:opacity-40',
+        'inline-flex size-8 shrink-0 items-center justify-center rounded-full text-muted transition-[background-color,color,transform]',
+        'hover:bg-surface-2 hover:text-ink active:scale-95 motion-reduce:active:scale-100',
+        'focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none disabled:opacity-40',
         className,
       )}
       {...rest}
@@ -92,8 +170,8 @@ export function IconButton({
 // ------------------------------------------------------------------ 表单
 
 export const inputClass = cn(
-  'w-full rounded-lg border border-line bg-surface-2 px-3 py-2 text-sm text-ink transition-colors',
-  'placeholder:text-faint focus:border-line-strong focus:ring-2 focus:ring-accent/25 focus:outline-none disabled:opacity-50',
+  'w-full rounded-xl border border-line bg-surface-2 px-3.5 py-2.5 text-sm text-ink transition-colors',
+  'placeholder:text-faint focus:border-line-strong focus:bg-surface focus:ring-2 focus:ring-accent/20 focus:outline-none disabled:opacity-50',
 );
 
 export function Field({
@@ -143,15 +221,46 @@ export function Select({ className, children, ...props }: SelectHTMLAttributes<H
         {children}
       </select>
       <ChevronDown
-        className="pointer-events-none absolute top-1/2 right-2.5 size-4 -translate-y-1/2 text-faint"
+        className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-faint"
         aria-hidden
       />
     </div>
   );
 }
 
-/** range-fill 滑块用 --fill 告诉样式表“填充到哪”，见 styles.css。 */
-type SliderStyle = CSSProperties & { '--fill': string };
+/** 液态玻璃下拉选择器：使用官方 GlassSelect，展开时从按钮拉伸出液态玻璃列表。 */
+export function GlassOptionSelect({
+  label,
+  value,
+  onChange,
+  options,
+  placeholder,
+  disabled,
+  className,
+}: {
+  label: ReactNode;
+  value: string;
+  onChange: (value: string) => void;
+  options: GlassSelectOption[];
+  placeholder?: string;
+  disabled?: boolean;
+  className?: string;
+}) {
+  return (
+    <GlassSelect
+      label={label}
+      value={value}
+      onValueChange={(next) => {
+        if (next !== null) onChange(next);
+      }}
+      options={options}
+      placeholder={placeholder}
+      disabled={disabled}
+      tempo="quick"
+      className={cn('w-full gap-1.5 [&_label]:text-xs [&_label]:font-medium [&_label]:text-muted', className)}
+    />
+  );
+}
 
 export function Slider({
   label,
@@ -170,22 +279,27 @@ export function Slider({
   onChange: (value: number) => void;
   format?: (value: number) => string;
 }) {
+  const theme = useTheme();
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between text-sm">
         <span className="text-muted">{label}</span>
         <span className="tabular-nums text-ink">{format ? format(value) : value}</span>
       </div>
-      <input
-        type="range"
-        className="range-fill w-full"
-        min={min}
-        max={max}
-        step={step}
-        value={value}
-        style={{ '--fill': `${max > min ? ((value - min) / (max - min)) * 100 : 0}%` } as SliderStyle}
-        onChange={(event) => onChange(Number(event.target.value))}
-      />
+      <div className="px-0.5 py-0.5">
+        <RangeSlider
+          value={value}
+          onChange={onChange}
+          min={min}
+          max={max}
+          step={step}
+          size="sm"
+          label=""
+          showValue={false}
+          theme={theme}
+          color={theme === 'dark' ? '#e6e2d8' : '#1f1b16'}
+        />
+      </div>
     </div>
   );
 }
@@ -203,37 +317,40 @@ export function Toggle({
   description?: ReactNode;
   disabled?: boolean;
 }) {
+  const theme = useTheme();
+  const labelId = useId();
+
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      disabled={disabled}
-      onClick={() => onChange(!checked)}
+    <div
+      onClick={() => {
+        if (!disabled) onChange(!checked);
+      }}
       className={cn(
-        'flex w-full items-center justify-between gap-4 rounded-lg border border-line bg-surface px-3 py-2.5 text-left transition-colors',
-        'hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none disabled:opacity-50',
+        'flex w-full cursor-pointer items-center justify-between gap-4 rounded-2xl border border-line bg-surface-2 px-3.5 py-3 text-left transition-colors',
+        'hover:bg-surface-3',
+        disabled && 'cursor-not-allowed opacity-50',
       )}
     >
-      <span className="min-w-0">
+      <span id={labelId} className="min-w-0 select-none">
         <span className="block text-sm font-medium text-ink">{label}</span>
         {description && <span className="block text-xs leading-relaxed text-faint">{description}</span>}
       </span>
       <span
-        className={cn(
-          'relative h-6 w-11 shrink-0 rounded-full transition-colors',
-          checked ? 'bg-accent' : 'bg-line-strong',
-        )}
+        className="shrink-0"
+        onClick={(event) => event.stopPropagation()}
+        aria-labelledby={labelId}
       >
-        {/* 钮用 bg-surface 而不是白色：两套外观里它都要和轨道反着来（纸色的钮配墨色轨道，墨色的钮配纸色轨道） */}
-        <span
-          className={cn(
-            'absolute top-0.5 left-0.5 size-5 rounded-full bg-surface shadow-sm transition-transform',
-            checked && 'translate-x-5',
-          )}
+        <Switch
+          checked={checked}
+          onChange={onChange}
+          disabled={disabled}
+          label=""
+          size="md"
+          theme={theme}
+          color={theme === 'dark' ? '#e6e2d8' : '#1f1b16'}
         />
       </span>
-    </button>
+    </div>
   );
 }
 
@@ -242,6 +359,7 @@ export function Segmented<T extends string>({
   value,
   onChange,
   fill,
+  compact = false,
   className,
 }: {
   options: Array<{ value: T; label: ReactNode; disabled?: boolean; title?: string }>;
@@ -249,40 +367,92 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void;
   /** 撑满容器宽度，各选项均分。 */
   fill?: boolean;
+  /** 紧凑尺寸，用于移动端窄空间（例如音色选择器筛选栏）。 */
+  compact?: boolean;
   className?: string;
 }) {
   return (
     <div
       role="tablist"
-      className={cn('rounded-lg border border-line bg-surface-2 p-1', fill ? 'flex w-full' : 'inline-flex', className)}
+      data-glass-host=""
+      className={cn(
+        'relative isolate items-center gap-1 rounded-full bg-surface-2 p-1 ring-1 ring-inset ring-line',
+        fill ? 'flex w-full' : 'inline-flex',
+        className,
+      )}
     >
-      {options.map((option) => (
-        <button
-          key={option.value}
-          type="button"
-          role="tab"
-          aria-selected={option.value === value}
-          disabled={option.disabled}
-          title={option.title}
-          onClick={() => onChange(option.value)}
-          className={cn(
-            'rounded-md px-3 py-1.5 text-sm font-medium whitespace-nowrap transition-colors',
-            'focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none disabled:opacity-40',
-            fill && 'flex-1',
-            option.value === value ? 'bg-surface text-ink shadow-sm' : 'text-muted hover:text-ink',
-          )}
-        >
-          {option.label}
-        </button>
-      ))}
+      <GlassLens value={value} />
+      {options.map((option) => {
+        const selected = option.value === value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            role="tab"
+            aria-selected={selected}
+            disabled={option.disabled}
+            title={option.title}
+            onClick={() => onChange(option.value)}
+            className={cn(
+              'relative inline-flex items-center justify-center rounded-full font-medium whitespace-nowrap transition-colors duration-200 select-none',
+              compact ? 'h-7 px-2 text-xs sm:h-8 sm:px-3 sm:text-sm' : 'h-8 px-3.5 text-sm',
+              '[[data-glass-moving]_&]:transition-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-40',
+              fill && 'min-w-0 flex-1',
+              selected
+                ? 'text-ink [[data-glass-traveling]_&]:text-muted'
+                : 'text-muted hover:text-ink',
+            )}
+          >
+            {selected && (
+              <span
+                aria-hidden
+                data-glass-highlight=""
+                className="absolute inset-0 rounded-full bg-white shadow-sm dark:bg-[#2a2c32] [[data-glass-moving]_&]:opacity-0"
+              />
+            )}
+            <span className="relative z-20 inline-flex items-center gap-1.5 truncate">{option.label}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }
 
 // ------------------------------------------------------------------ 容器与标识
 
-export function Card({ className, ...rest }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('rounded-xl border border-line bg-surface', className)} {...rest} />;
+export function Card({
+  glass = false,
+  className,
+  children,
+  ...rest
+}: HTMLAttributes<HTMLDivElement> & {
+  /** 是否使用 WebGL2 真实折射玻璃卡片外壳（用于重要面板与浮层，列表项默认使用轻量化半透明面以保持流畅）。 */
+  glass?: boolean;
+}) {
+  if (glass) {
+    return (
+      <GlassCard
+        tint={0.78}
+        blur={7}
+        optics={SHELL_GLASS_OPTICS}
+        className={cn('rounded-2xl text-ink', className)}
+        {...rest}
+      >
+        {children}
+      </GlassCard>
+    );
+  }
+  return (
+    <div
+      className={cn(
+        'rounded-2xl border border-line bg-surface shadow-sm ring-1 ring-inset ring-white/[0.04]',
+        className,
+      )}
+      {...rest}
+    >
+      {children}
+    </div>
+  );
 }
 
 export function SectionLabel({ children, className }: { children: ReactNode; className?: string }) {
@@ -293,7 +463,7 @@ export function SectionLabel({ children, className }: { children: ReactNode; cla
 
 type BadgeTone = 'neutral' | 'mimo' | 'fish' | 'success' | 'warning' | 'danger' | 'accent';
 
-/** 两种引擎标签的取色。界面不带颜色，靠形状分：Fish 实心，MiMo 描边（描边用 Badge 基础样式里那条边框）。 */
+/** 两种引擎标签的取色。界面不带彩色，靠形状分：Fish 实心，MiMo 描边。 */
 export const PROVIDER_BADGE_CLASS: Record<'mimo' | 'fish', string> = {
   mimo: 'border-mimo bg-mimo-soft text-mimo',
   fish: 'bg-fish-soft text-on-fish',
@@ -320,8 +490,7 @@ export function Badge({
   return (
     <span
       className={cn(
-        // 所有标签都带一条 1 像素的边（颜色取 --line，很淡），描边的 MiMo 标签才不会比别的高出两像素
-        'inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs font-medium whitespace-nowrap',
+        'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium whitespace-nowrap',
         BADGE_TONES[tone],
         className,
       )}
@@ -343,25 +512,49 @@ export function Tabs<T extends string>({
   className?: string;
 }) {
   return (
-    <div role="tablist" className={cn('flex gap-1 overflow-x-auto border-b border-line', className)}>
-      {tabs.map((tab) => (
-        <button
-          key={tab.id}
-          type="button"
-          role="tab"
-          aria-selected={tab.id === value}
-          onClick={() => onChange(tab.id)}
-          className={cn(
-            '-mb-px inline-flex items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-medium whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none',
-            tab.id === value ? 'border-accent text-ink' : 'border-transparent text-muted hover:text-ink',
-          )}
-        >
-          {tab.label}
-          {tab.count !== undefined && (
-            <span className="rounded-full bg-surface-2 px-1.5 text-xs tabular-nums text-faint">{tab.count}</span>
-          )}
-        </button>
-      ))}
+    <div className={cn('overflow-x-auto pb-1', className)}>
+      <div
+        role="tablist"
+        data-glass-host=""
+        className="relative isolate inline-flex items-center gap-1 rounded-full bg-surface-2 p-1 ring-1 ring-inset ring-line"
+      >
+        <GlassLens value={value} />
+        {tabs.map((tab) => {
+          const selected = tab.id === value;
+          return (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={selected}
+              onClick={() => onChange(tab.id)}
+              className={cn(
+                'relative inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm font-medium whitespace-nowrap transition-colors duration-200 select-none',
+                '[[data-glass-moving]_&]:transition-none focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none',
+                selected
+                  ? 'text-ink [[data-glass-traveling]_&]:text-muted'
+                  : 'text-muted hover:text-ink',
+              )}
+            >
+              {selected && (
+                <span
+                  aria-hidden
+                  data-glass-highlight=""
+                  className="absolute inset-0 rounded-full bg-white shadow-sm dark:bg-[#2a2c32] [[data-glass-moving]_&]:opacity-0"
+                />
+              )}
+              <span className="relative z-20 inline-flex items-center gap-1.5">
+                {tab.label}
+                {tab.count !== undefined && (
+                  <span className="rounded-full bg-surface-3 px-1.5 py-0.5 text-[11px] leading-none tabular-nums text-faint">
+                    {tab.count}
+                  </span>
+                )}
+              </span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -378,7 +571,7 @@ const ALERT_ICONS = {
 } as const;
 
 const ALERT_BOX: Record<AlertTone, { box: string; icon: string }> = {
-  info: { box: 'border-accent/30 bg-accent-soft', icon: 'text-accent' },
+  info: { box: 'border-accent/25 bg-accent-soft', icon: 'text-accent' },
   warning: { box: 'border-warning/30 bg-warning-soft', icon: 'text-warning' },
   danger: { box: 'border-danger/30 bg-danger-soft', icon: 'text-danger' },
   success: { box: 'border-success/30 bg-success-soft', icon: 'text-success' },
@@ -400,7 +593,7 @@ export function Alert({
   const Icon = ALERT_ICONS[tone];
   return (
     <div
-      className={cn('flex gap-2.5 rounded-xl border px-3.5 py-3', ALERT_BOX[tone].box, className)}
+      className={cn('flex gap-2.5 rounded-2xl border px-3.5 py-3', ALERT_BOX[tone].box, className)}
       role={tone === 'danger' ? 'alert' : 'status'}
     >
       <Icon className={cn('mt-0.5 size-4 shrink-0', ALERT_BOX[tone].icon)} aria-hidden />
@@ -429,12 +622,14 @@ export function EmptyState({
   return (
     <div
       className={cn(
-        'flex flex-col items-center justify-center gap-3 rounded-xl border border-dashed border-line px-6 py-12 text-center',
+        'flex flex-col items-center justify-center gap-3 rounded-2xl border border-dashed border-line bg-surface/40 px-6 py-12 text-center',
         className,
       )}
     >
       {icon && (
-        <div className="flex size-11 items-center justify-center rounded-full bg-surface-2 text-faint">{icon}</div>
+        <div className="flex size-11 items-center justify-center rounded-full border border-line bg-surface-2 text-faint">
+          {icon}
+        </div>
       )}
       <div className="space-y-1">
         <p className="text-sm font-medium text-ink">{title}</p>

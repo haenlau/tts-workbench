@@ -265,7 +265,9 @@ export function VoicePickerDialog({
             className="pl-9"
           />
         </div>
-        <Segmented fill value={scope} onChange={setScope} options={SCOPES} />
+        <div className="overflow-x-auto pb-0.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <Segmented compact value={scope} onChange={setScope} options={SCOPES} className="w-max sm:flex sm:w-full sm:[&_button]:flex-1" />
+        </div>
 
         <div className="max-h-[52vh] space-y-4 overflow-y-auto pr-1">
           {visible.map((section) => {

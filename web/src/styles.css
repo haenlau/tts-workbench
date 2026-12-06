@@ -3,107 +3,99 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 /*
- * 墨水和纸张。整套界面只有黑白灰，要的是电子书那种感觉：纸张是米白纸面配墨色文字，
- * 墨水反过来，墨黑底配纸色文字。区域之间靠几档相近的纸色（墨水主题里是墨色）来区分，而不是靠边框和投影。
- * 强调色就是墨色本身：选中的标签、播过的波形、打开的开关、星标都是墨色实心，主按钮是墨底纸字。
- * 带颜色的只有状态：出错是朱红（像盖在纸上的印章），成功是淡绿，提醒是赭石，都只占很小的面积。
- * 组件只使用语义名，切换主题只是给 <html> 加或去掉 .dark，所有取色点随之变化。
+ * Air1 · 安静的液态玻璃声学空间。
+ * 保留「墨水（暗夜玻璃）」与「纸张（晨光玻璃）」双主题，整套界面坚持克制的黑白灰单色基调：
+ * 仅状态提示使用低饱和语义色（朱红 / 淡绿 / 赭石），文字与编辑区始终高对比、易扫读；
+ * 导航、配置面板、浮层、弹窗、播放器外壳与核心交互控件交由 Liquid Glass UI 的 WebGL2 引擎绘制真实折射。
  */
 :root {
   color-scheme: light;
-  --bg: #f3f0e9;
-  --sidebar: #ebe7de;
-  --surface: #faf8f3;
-  --surface-2: #ede9df;
-  --surface-3: #e1dcd0;
-  --line: rgba(31, 27, 22, 0.11);
-  --line-strong: rgba(31, 27, 22, 0.24);
+  --bg: #ece9e2;
+  --sidebar: rgba(247, 245, 240, 0.78);
+  --surface: rgba(252, 250, 246, 0.82);
+  --surface-2: rgba(235, 231, 223, 0.78);
+  --surface-3: rgba(224, 219, 209, 0.88);
+  --line: rgba(31, 27, 22, 0.1);
+  --line-strong: rgba(31, 27, 22, 0.21);
   --selection: rgba(31, 27, 22, 0.14);
-  --wave-idle: rgba(31, 27, 22, 0.18);
-  --ink: #1f1b16;
-  --muted: #5c554a;
-  --faint: #877f70;
-  --accent: #1f1b16;
+  --wave-idle: rgba(31, 27, 22, 0.2);
+  --ink: #1b1814;
+  --muted: #585249;
+  --faint: #7d766a;
+  --accent: #1b1814;
   --accent-strong: #000000;
-  --accent-soft: rgba(31, 27, 22, 0.07);
-  --on-accent: #f7f4ed;
+  --accent-soft: rgba(226, 221, 212, 0.72);
+  --on-accent: #f8f6f0;
   --cta: #1f1b16;
-  --on-cta: #f7f4ed;
+  --on-cta: #f8f6f0;
   --danger: #a53d2c;
-  --danger-soft: rgba(165, 61, 44, 0.08);
-  --success: #3d6a50;
-  --success-soft: rgba(61, 106, 80, 0.1);
+  --danger-soft: rgba(246, 229, 224, 0.86);
+  --success: #35664a;
+  --success-soft: rgba(225, 239, 231, 0.86);
   --warning: #8a5a17;
-  --warning-soft: rgba(138, 90, 23, 0.09);
-  /* 两家引擎不带颜色，靠形状分：Fish 的标签是实心（--fish-soft 铺底、--on-fish 写字、小圆点用 --fish），MiMo 的是描边空心 */
-  --fish: #1f1b16;
-  --fish-soft: #1f1b16;
-  --on-fish: #f7f4ed;
-  --mimo: #1f1b16;
+  --warning-soft: rgba(246, 237, 220, 0.86);
+  /* 两家引擎不带彩色，靠形状区分：Fish 实心，MiMo 描边空心 */
+  --fish: #1b1814;
+  --fish-soft: #1b1814;
+  --on-fish: #f8f6f0;
+  --mimo: #1b1814;
   --mimo-soft: transparent;
-  /* 声纹球用的五档墨色：0 最淡，4 最浓（就是 --ink） */
+  /* 声纹球用的五档墨色：0 最淡，4 最浓 */
   --wash-0: #cfc9bb;
   --wash-1: #a9a294;
   --wash-2: #7c7568;
   --wash-3: #4a453c;
   --wash-4: #1f1b16;
-  /* 浮层（对话框、菜单、悬浮操作栏）的投影。墨色，比默认的黑色柔和 */
-  --elevation: rgba(31, 27, 22, 0.2);
-  /*
-   * 纸纹：一张 240×240 的可平铺贴图，内嵌的 SVG 生成噪点，不占文件也不发请求。
-   * 两个 <filter> 用同一份噪点（同 seed）：d 只在噪点偏暗处留半透明墨点，l 只在偏亮处留半透明白点，
-   * 明暗各半，铺上去不改变底色的深浅。feColorMatrix 最后一行的 ±0.28 是颗粒的浓淡（故意压得很淡），想更明显就一起加大。
-   * 滤镜区域写成 0 0 100% 100% 是为了让“无缝平铺的周期”正好等于图片本身的大小，不然每 240 像素有一条接缝。
-   */
-  --grain: url("data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20width%3D'240'%20height%3D'240'%3E%3Cfilter%20id%3D'd'%20x%3D'0'%20y%3D'0'%20width%3D'100%25'%20height%3D'100%25'%20color-interpolation-filters%3D'sRGB'%3E%3CfeTurbulence%20type%3D'fractalNoise'%20baseFrequency%3D'0.85'%20numOctaves%3D'2'%20seed%3D'7'%20stitchTiles%3D'stitch'%2F%3E%3CfeColorMatrix%20values%3D'0%200%200%200%200%200%200%200%200%200%200%200%200%200%200%20-0.28%200%200%200%200.14'%2F%3E%3C%2Ffilter%3E%3Cfilter%20id%3D'l'%20x%3D'0'%20y%3D'0'%20width%3D'100%25'%20height%3D'100%25'%20color-interpolation-filters%3D'sRGB'%3E%3CfeTurbulence%20type%3D'fractalNoise'%20baseFrequency%3D'0.85'%20numOctaves%3D'2'%20seed%3D'7'%20stitchTiles%3D'stitch'%2F%3E%3CfeColorMatrix%20values%3D'0%200%200%200%201%200%200%200%200%201%200%200%200%200%201%200.28%200%200%200%20-0.14'%2F%3E%3C%2Ffilter%3E%3Crect%20width%3D'240'%20height%3D'240'%20filter%3D'url(%23d)'%2F%3E%3Crect%20width%3D'240'%20height%3D'240'%20filter%3D'url(%23l)'%2F%3E%3C%2Fsvg%3E");
+  --elevation: rgba(27, 24, 20, 0.16);
+  --glass-rim: rgba(255, 255, 255, 0.75);
+  --grain: none;
 }
 
 .dark {
   color-scheme: dark;
-  --bg: #111110;
-  --sidebar: #151514;
-  --surface: #181816;
-  --surface-2: #1f1f1d;
-  --surface-3: #292927;
-  --line: rgba(230, 226, 216, 0.09);
-  --line-strong: rgba(230, 226, 216, 0.2);
-  --selection: rgba(230, 226, 216, 0.22);
-  --wave-idle: rgba(230, 226, 216, 0.18);
-  --ink: #e6e2d8;
-  --muted: #a9a49a;
-  --faint: #78746b;
-  --accent: #e6e2d8;
+  --bg: #090a0c;
+  --sidebar: rgba(20, 21, 25, 0.74);
+  --surface: rgba(22, 23, 28, 0.76);
+  --surface-2: rgba(32, 34, 40, 0.74);
+  --surface-3: rgba(45, 48, 56, 0.82);
+  --line: rgba(240, 238, 232, 0.095);
+  --line-strong: rgba(240, 238, 232, 0.2);
+  --selection: rgba(235, 232, 224, 0.22);
+  --wave-idle: rgba(235, 232, 224, 0.2);
+  --ink: #f0ede6;
+  --muted: #a9a59c;
+  --faint: #7b7770;
+  --accent: #f0ede6;
   --accent-strong: #ffffff;
-  --accent-soft: rgba(230, 226, 216, 0.1);
-  --on-accent: #111110;
-  --cta: #e6e2d8;
-  --on-cta: #111110;
-  --danger: #e2836f;
-  --danger-soft: rgba(226, 131, 111, 0.1);
-  --success: #8fbfa4;
-  --success-soft: rgba(143, 191, 164, 0.1);
-  --warning: #d4a95c;
-  --warning-soft: rgba(212, 169, 92, 0.1);
-  --fish: #e6e2d8;
-  --fish-soft: #e6e2d8;
-  --on-fish: #111110;
-  --mimo: #e6e2d8;
+  --accent-soft: rgba(46, 48, 54, 0.72);
+  --on-accent: #0d0e10;
+  --cta: #ebe7de;
+  --on-cta: #111214;
+  --danger: #e48571;
+  --danger-soft: rgba(56, 30, 27, 0.78);
+  --success: #8ec1a4;
+  --success-soft: rgba(26, 45, 36, 0.78);
+  --warning: #d7ad60;
+  --warning-soft: rgba(50, 41, 24, 0.78);
+  --fish: #f0ede6;
+  --fish-soft: #f0ede6;
+  --on-fish: #111214;
+  --mimo: #f0ede6;
   --mimo-soft: transparent;
-  /* 墨水主题里声纹球整个反过来：最淡的一档最暗，最浓的一档就是纸色 */
   --wash-0: #3d3c39;
   --wash-1: #5d5b55;
   --wash-2: #8a877e;
   --wash-3: #b9b5aa;
-  --wash-4: #e6e2d8;
-  --elevation: rgba(0, 0, 0, 0.55);
-  /* 墨面是平的，不带纸纹 */
+  --wash-4: #ece8df;
+  --elevation: rgba(0, 0, 0, 0.58);
+  --glass-rim: rgba(255, 255, 255, 0.14);
   --grain: none;
 }
 
 @theme inline {
   --font-sans: "Inter", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system,
     "Segoe UI", sans-serif;
-  /* 书宋体，只给“读的正文”用（现在是创作台的写作区）。不下载字体，按系统里有的挑：Kindle 的 Bookerly → 西文 Georgia → 各平台的宋体 */
+  /* 书宋体，只给“读的正文”用（创作台的写作区） */
   --font-serif: "Bookerly", Georgia, "Source Han Serif SC", "Noto Serif CJK SC", "Noto Serif SC", "Songti SC", "STSong",
     "SimSun", serif;
   --color-bg: var(--bg);
@@ -134,11 +126,10 @@
   --color-fish: var(--fish);
   --color-fish-soft: var(--fish-soft);
   --color-on-fish: var(--on-fish);
-  /* 覆盖 Tailwind 默认的黑色投影：界面是平的，浮层只需要一层很淡的墨影 */
   --shadow-sm: 0 1px 2px 0 var(--elevation);
-  --shadow-lg: 0 10px 24px -8px var(--elevation), 0 2px 6px -4px var(--elevation);
-  --shadow-xl: 0 18px 40px -14px var(--elevation), 0 4px 10px -6px var(--elevation);
-  --shadow-2xl: 0 24px 56px -16px var(--elevation), 0 6px 14px -8px var(--elevation);
+  --shadow-lg: 0 12px 28px -10px var(--elevation), 0 2px 8px -4px var(--elevation);
+  --shadow-xl: 0 20px 44px -14px var(--elevation), 0 4px 12px -6px var(--elevation);
+  --shadow-2xl: 0 28px 64px -16px var(--elevation), 0 8px 18px -8px var(--elevation);
   --animate-fade-in: fade-in 160ms ease-out;
   --animate-toast-in: toast-in 180ms ease-out;
   --animate-dialog-in: dialog-in 160ms ease-out;
@@ -191,21 +182,9 @@
   body {
     margin: 0;
     background-color: var(--bg);
-    background-image: var(--grain);
-    background-size: 240px 240px;
     color: var(--ink);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
-  }
-
-  /*
-   * 纸纹还铺在侧边栏和卡片（bg-surface：面板、对话框、菜单、底部播放器）上，整页才是同一张纸。
-   * 输入框、悬停底色这些用 bg-surface-2 / bg-surface-3 的地方是“凹进去”的面，保持干净，也不受悬停切换的影响。
-   */
-  .bg-surface,
-  .bg-sidebar {
-    background-image: var(--grain);
-    background-size: 240px 240px;
   }
 
   ::selection {
@@ -217,7 +196,7 @@
     cursor: pointer;
   }
 
-  /* 滑块：细轨道 + 实心圆钮；带 range-fill 的滑块在值以下是墨色实心 */
+  /* 保留原生 range 的可读样式，作为无 WebGL2 或 fallback 场景下的兜底 */
   input[type="range"] {
     -webkit-appearance: none;
     appearance: none;
@@ -276,14 +255,25 @@
     box-shadow: 0 0 0 3px var(--accent-soft), 0 0 0 5px var(--accent);
   }
 
+  /* 原生 select 的下拉项在深色背景下保持可读 */
+  select option {
+    background-color: #16171a;
+    color: #f0ede6;
+  }
+
+  :root:not(.dark) select option {
+    background-color: #f7f5f0;
+    color: #1b1814;
+  }
+
   * {
     scrollbar-width: thin;
     scrollbar-color: var(--line-strong) transparent;
   }
 
   ::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 7px;
+    height: 7px;
   }
 
   ::-webkit-scrollbar-thumb {
@@ -295,5 +285,13 @@
 
   ::-webkit-scrollbar-thumb:hover {
     background-color: var(--faint);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    ::before,
+    ::after {
+      scroll-behavior: auto !important;
+    }
   }
 }

@@ -7,7 +7,7 @@ import { ConfirmDialog } from '../components/Dialog';
 import { ErrorBar } from '../components/ErrorBar';
 import { PROVIDER_LABELS, ProviderBadge } from '../components/ProviderBadge';
 import { useToast } from '../components/Toast';
-import { Alert, Badge, Button, Card, Field, Input, Segmented, Select, Toggle } from '../components/ui';
+import { Alert, Badge, Button, Card, Field, GlassOptionSelect, Input, Segmented, Toggle } from '../components/ui';
 import { describeError } from '../lib/errors';
 import { fileStamp, formatBytes } from '../lib/format';
 import { setTheme, THEME_ICONS, THEME_META, THEME_ORDER, useAsyncTask, useTheme } from '../lib/hooks';
@@ -95,7 +95,7 @@ export function SettingsPage() {
 
 function Section({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
   return (
-    <Card className="p-5">
+    <Card glass className="rounded-[24px] p-5 sm:p-6">
       <SectionHeading title={title} description={description} />
       {children}
     </Card>
@@ -170,7 +170,7 @@ function AccessSection() {
 
   if (!config?.accessRequired) {
     return (
-      <Card className="p-5">
+      <Card glass className="rounded-[24px] p-5 sm:p-6">
         <Alert tone="info" title="未启用访问码">
           Worker 没有设置 {secretName('ACCESS_CODE')}，任何能打开这个网址的人都可以使用内置的引擎额度。要限制访问，请在
           Cloudflare 控制台为 Worker 添加这个 Secret。
@@ -187,7 +187,7 @@ function AccessSection() {
   };
 
   return (
-    <Card className="p-5">
+    <Card glass className="rounded-[24px] p-5 sm:p-6">
       <SectionHeading
         title="访问码"
         description="访问码只保存在当前浏览器里，每次请求通过请求头带给 Worker 校验，不会转发给引擎。"
@@ -278,44 +278,34 @@ function DefaultsSection() {
             ]}
           />
         </Field>
-        <Field label="默认格式" hint="Opus 和 PCM 只有 Fish 支持，所以默认格式只提供两家都能输出的两种。">
-          <Select
+        <Field hint="Opus 和 PCM 只有 Fish 支持，所以默认格式只提供两家都能输出的两种。">
+          <GlassOptionSelect
+            label="默认格式"
             value={settings.defaultFormat}
-            onChange={(event) => updateSettings({ defaultFormat: event.target.value as AudioFormat })}
-          >
-            {DEFAULT_FORMATS.map((format) => (
-              <option key={format} value={format}>
-                {FORMAT_LABELS[format]}
-              </option>
-            ))}
-          </Select>
+            onChange={(value) => updateSettings({ defaultFormat: value as AudioFormat })}
+            options={DEFAULT_FORMATS.map((format) => ({ value: format, label: FORMAT_LABELS[format] }))}
+          />
         </Field>
-        <Field label="MP3 码率（Fish）">
-          <Select
+        <Field>
+          <GlassOptionSelect
+            label="MP3 码率（Fish）"
             value={String(settings.mp3Bitrate)}
-            onChange={(event) => updateSettings({ mp3Bitrate: Number(event.target.value) as Mp3Bitrate })}
-          >
-            {FISH_MP3_BITRATES.map((rate) => (
-              <option key={rate} value={String(rate)}>
-                {rate} kbps
-              </option>
-            ))}
-          </Select>
+            onChange={(value) => updateSettings({ mp3Bitrate: Number(value) as Mp3Bitrate })}
+            options={FISH_MP3_BITRATES.map((rate) => ({ value: String(rate), label: `${rate} kbps` }))}
+          />
         </Field>
-        <Field label="Fish 默认模型" hint="也可以直接输入模型 ID，Fish 发布新模型后不必等前端更新。">
-          <Select
+        <Field hint="也可以直接输入模型 ID，Fish 发布新模型后不必等前端更新。">
+          <GlassOptionSelect
+            label="Fish 默认模型"
             value={FISH_MODELS.some((item) => item.id === settings.fishModel) ? settings.fishModel : CUSTOM_OPTION}
-            onChange={(event) => {
-              if (event.target.value !== CUSTOM_OPTION) updateSettings({ fishModel: event.target.value });
+            onChange={(value) => {
+              if (value !== CUSTOM_OPTION) updateSettings({ fishModel: value });
             }}
-          >
-            {FISH_MODELS.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.label}
-              </option>
-            ))}
-            <option value={CUSTOM_OPTION}>自定义…</option>
-          </Select>
+            options={[
+              ...FISH_MODELS.map((item) => ({ value: item.id, label: item.label })),
+              { value: CUSTOM_OPTION, label: '自定义…' },
+            ]}
+          />
           <Input
             value={modelDraft}
             onChange={(event) => setModelDraft(event.target.value)}
@@ -364,7 +354,7 @@ function ThemeSection() {
         })}
       />
       <p className="text-xs leading-relaxed text-faint">
-        纸张是米白纸面配墨色文字，墨水反过来，都只有黑白灰，像电子书的两种底色。写作区用宋体，正文读起来像书页。选择只记在这台浏览器里，没选过时默认是墨水。
+        墨水是深色液态玻璃空间配纸色文字，纸张是柔和浅色玻璃配墨色文字，整体克制单色。写作区保持宋体高对比阅读体验。选择只记在这台浏览器里，默认墨水。
       </p>
     </div>
   );

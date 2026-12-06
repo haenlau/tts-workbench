@@ -141,7 +141,7 @@ export function HistoryPage() {
         </Button>
       </header>
 
-      <Card className="space-y-3 p-4">
+      <Card glass className="space-y-3 rounded-[24px] p-4 sm:p-5">
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative min-w-56 flex-1">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-faint" aria-hidden />
@@ -207,7 +207,10 @@ export function HistoryPage() {
           return (
             <li
               key={entry.id}
-              className={cn('rounded-xl border bg-surface p-3.5 transition-colors', active ? 'border-accent/60' : 'border-line')}
+              className={cn(
+                'rounded-2xl border bg-surface/85 p-4 transition-colors ring-1 ring-inset ring-white/[0.04]',
+                active ? 'border-accent/60 shadow-sm' : 'border-line',
+              )}
             >
               <div className="flex flex-wrap items-start gap-3">
                 <button

@@ -3,10 +3,13 @@ import { LibraryBig, Mic, Settings, SquarePen, type LucideIcon } from 'lucide-re
 import { setAccessState, useAccessStatus } from './api/access';
 import { loadEngineConfig, useEngineConfig, verifyAccess } from './api/config';
 import { AccessScreen } from './components/AccessScreen';
+import { AmbientBackdrop } from './components/AmbientBackdrop';
 import { Dock } from './components/Dock';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/Toast';
-import { Button, IconButton, Spinner } from './components/ui';
+import { GlassButton } from './components/liquid-glass/glass-button';
+import { GlassCard } from './components/liquid-glass/glass-card';
+import { Button, FLOAT_GLASS_OPTICS, SHELL_GLASS_OPTICS, Spinner } from './components/ui';
 import { cn } from './lib/cn';
 import { setTheme, THEME_ICONS, THEME_META, useTheme, type Theme } from './lib/hooks';
 import { pageLabel, type PageId, useRoute } from './lib/router';
@@ -23,13 +26,11 @@ const NAV: Array<{ id: PageId; label: string; icon: LucideIcon }> = [
   { id: 'settings', label: '设置', icon: Settings },
 ];
 
-const NAV_LINK =
-  'flex items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-colors focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none';
-
 export default function App() {
   return (
     <ErrorBoundary>
       <ToastProvider>
+        <AmbientBackdrop />
         <Shell />
       </ToastProvider>
     </ErrorBoundary>
@@ -134,7 +135,12 @@ function Splash() {
 function BootError({ message, onRetry }: { message: string | null; onRetry: () => void }) {
   return (
     <div className="flex min-h-full items-center justify-center p-6">
-      <div className="w-full max-w-md rounded-2xl border border-line bg-surface p-6 shadow-xl">
+      <GlassCard
+        tint={0.76}
+        blur={9}
+        optics={FLOAT_GLASS_OPTICS}
+        className="w-full max-w-md rounded-[28px] p-6 text-ink"
+      >
         <h1 className="text-base font-semibold text-ink">无法连接到工作台服务</h1>
         <p className="mt-2 text-sm leading-relaxed break-words text-muted">
           读取 /api/config 失败{message ? `：${message}` : '。'}
@@ -145,7 +151,7 @@ function BootError({ message, onRetry }: { message: string | null; onRetry: () =
         <Button variant="primary" className="mt-4" onClick={onRetry}>
           重试
         </Button>
-      </div>
+      </GlassCard>
     </div>
   );
 }
@@ -168,18 +174,23 @@ function Workbench() {
   const isStudio = route.page === 'studio';
 
   return (
-    <div className="flex h-full">
+    <div className="relative flex h-full flex-col lg:flex-row lg:gap-3 lg:p-3">
       <Sidebar page={route.page} />
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <TopBar page={route.page} />
         {/* 创作台自己管理滚动（写作区和右侧面板各滚各的），其它页面在这里统一滚动 */}
-        <main className={cn('min-h-0 flex-1', isStudio ? 'overflow-y-auto xl:overflow-hidden' : 'overflow-y-auto')}>
+        <main
+          className={cn(
+            'min-h-0 flex-1',
+            isStudio ? 'overflow-y-auto xl:overflow-hidden' : 'overflow-y-auto',
+          )}
+        >
           {isStudio ? (
             <ErrorBoundary key="studio">
               <StudioPage />
             </ErrorBoundary>
           ) : (
-            <div className="mx-auto w-full max-w-[1440px] px-5 py-6 sm:px-8">
+            <div className="mx-auto w-full max-w-[1440px] px-4 py-5 sm:px-7 sm:py-6">
               {/* key 绑定页面：某页崩溃后切走再切回，会得到一个干净的边界 */}
               <ErrorBoundary key={route.page}>{renderPage(route.page)}</ErrorBoundary>
             </div>
@@ -194,13 +205,10 @@ function Workbench() {
 
 /**
  * 侧边栏最底下的一行：左边是引擎状态，右边是外观开关。
- * 状态只是圆点加一行小字，不套框——两家引擎都配好密钥时它就安安静静待着，
- * 有引擎没配时才变成一个去设置页的链接。真正的连通性测试在设置页。
- * 圆点和文字落在上面导航项的图标和文字的同一条线上（侧边栏内边距 12 + 导航项内边距 12）。
  */
 function SidebarFooter() {
   return (
-    <div className="flex h-10 shrink-0 items-center gap-2 border-t border-line pr-3 pb-1 pl-6">
+    <div className="flex h-12 shrink-0 items-center gap-2 border-t border-line px-4">
       <EngineStatus />
       <ThemeToggle />
     </div>
@@ -216,20 +224,19 @@ const STATUS_DOT = {
 
 function StatusDot({ tone }: { tone: keyof typeof STATUS_DOT }) {
   return (
-    <span className="flex size-4 shrink-0 justify-center" aria-hidden>
+    <span className="flex size-4 shrink-0 items-center justify-center" aria-hidden>
       <span className={cn('size-1.5 rounded-full', STATUS_DOT[tone])} />
     </span>
   );
 }
 
-const STATUS_ROW = 'flex h-9 min-w-0 flex-1 items-center gap-2.5';
+const STATUS_ROW = 'flex h-9 min-w-0 flex-1 items-center gap-2';
 
 function EngineStatus() {
   const config = useEngineConfig().config;
   const mimo = Boolean(config?.providers?.mimo?.configured);
   const fish = Boolean(config?.providers?.fish?.configured);
   const ready = Number(mimo) + Number(fish);
-  // 悬停时能看到缺的是哪一家
   const missing = [fish ? null : 'Fish Audio 未配置密钥', mimo ? null : 'MiMo 未配置密钥']
     .filter((item) => item !== null)
     .join('；');
@@ -255,7 +262,6 @@ function EngineStatus() {
   return (
     <div role="status" className={STATUS_ROW}>
       <StatusDot tone={ready === 1 ? 'warn' : 'bad'} />
-      {/* 负外边距抵消内边距，文字的位置和上面两种状态对齐 */}
       <a
         href="#/settings"
         title={`${missing}。到设置页查看`}
@@ -268,9 +274,7 @@ function EngineStatus() {
 }
 
 /**
- * 外观开关：一个图标按钮，点一下在墨水和纸张之间切换。
- * 图标是当前这套外观（月亮 = 墨水，太阳 = 纸张），悬停提示写的是点了会切到哪一套。
- * 这里只有图标，所以用通用的月亮 / 太阳；带名字的二选一在设置页「外观」。
+ * 外观开关：液态玻璃图标按钮，在墨水（深色玻璃）和纸张（浅色玻璃）之间切换。
  */
 function ThemeToggle({ className }: { className?: string }) {
   const theme = useTheme();
@@ -278,76 +282,116 @@ function ThemeToggle({ className }: { className?: string }) {
   const Icon = THEME_ICONS[theme];
   const label = `切换到${THEME_META[next].label}外观`;
   return (
-    <IconButton label={label} onClick={() => setTheme(next)} className={className}>
+    <GlassButton
+      material="clear"
+      size="sm"
+      pull={false}
+      aria-label={label}
+      title={label}
+      onClick={() => setTheme(next)}
+      className={cn('size-8! px-0! text-ink', className)}
+    >
       <Icon className="size-4" aria-hidden />
-    </IconButton>
+    </GlassButton>
   );
 }
 
 function Sidebar({ page }: { page: PageId }) {
   return (
-    <aside className="hidden w-52 shrink-0 flex-col border-r border-line bg-sidebar lg:flex">
-      <a href="#/studio" className="flex items-center gap-2.5 px-5 py-5">
-        <BrandMark className="size-8" />
-        <span className="min-w-0">
-          <span className="block text-sm font-semibold tracking-tight text-ink">Air1</span>
-          <span className="block text-[11px] text-faint">AI 声音工作台</span>
-        </span>
-      </a>
+    <GlassCard
+      tint={0.76}
+      blur={9}
+      optics={SHELL_GLASS_OPTICS}
+      className="hidden w-56 shrink-0 flex-col rounded-[26px] text-ink lg:flex"
+    >
+      <aside className="flex h-full flex-col">
+        <a href="#/studio" className="flex items-center gap-2.5 px-5 py-5">
+          <BrandMark className="size-8" />
+          <span className="min-w-0">
+            <span className="block text-sm font-semibold tracking-tight text-ink">Air1</span>
+            <span className="block text-[11px] text-faint">AI 声音工作台</span>
+          </span>
+        </a>
 
-      <nav className="flex-1 space-y-1 px-3" aria-label="主导航">
-        {NAV.map((item) => (
-          <a
-            key={item.id}
-            href={`#/${item.id}`}
-            aria-current={page === item.id ? 'page' : undefined}
-            className={cn(
-              NAV_LINK,
-              page === item.id ? 'bg-surface-2 font-medium text-ink' : 'text-muted hover:bg-surface-2 hover:text-ink',
-            )}
-          >
-            <item.icon className="size-4 shrink-0" aria-hidden />
-            {item.label}
-          </a>
-        ))}
-      </nav>
+        <nav className="flex flex-1 flex-col gap-2 px-3.5" aria-label="主导航">
+          {NAV.map((item) => {
+            const active = page === item.id;
+            return (
+              <GlassButton
+                key={item.id}
+                asChild
+                material={active ? 'tinted' : 'clear'}
+                size="md"
+                pull={false}
+                className={cn(
+                  'w-full justify-start rounded-2xl px-3.5! font-medium!',
+                  active
+                    ? 'bg-cta text-on-cta'
+                    : 'text-muted hover:text-ink',
+                )}
+              >
+                <a href={`#/${item.id}`} aria-current={active ? 'page' : undefined}>
+                  <span className="inline-flex items-center gap-2.5">
+                    <item.icon className="size-4 shrink-0" aria-hidden />
+                    {item.label}
+                  </span>
+                </a>
+              </GlassButton>
+            );
+          })}
+        </nav>
 
-      <SidebarFooter />
-    </aside>
+        <SidebarFooter />
+      </aside>
+    </GlassCard>
   );
 }
 
-/** 窄屏下侧边栏隐藏，改为顶部一行：品牌、当前页面、主题，下面是横向导航。 */
+/** 窄屏下侧边栏隐藏，改为悬浮玻璃顶栏：品牌、当前页面、外观开关，下面是横向导航。 */
 function TopBar({ page }: { page: PageId }) {
   return (
-    <header className="shrink-0 border-b border-line bg-sidebar lg:hidden">
-      <div className="flex items-center gap-3 px-4 py-2">
-        <a href="#/studio" className="flex items-center gap-2" aria-label="Air1 首页">
-          <BrandMark className="size-7" />
-          <span className="text-sm font-semibold text-ink">Air1</span>
-        </a>
-        <span className="text-xs text-faint" aria-hidden>
-          /
-        </span>
-        <span className="text-sm text-muted">{pageLabel(page)}</span>
-        <ThemeToggle className="ml-auto" />
-      </div>
-      <nav className="flex gap-1 overflow-x-auto px-3 pb-2" aria-label="主导航">
-        {NAV.map((item) => (
-          <a
-            key={item.id}
-            href={`#/${item.id}`}
-            aria-current={page === item.id ? 'page' : undefined}
-            className={cn(
-              'inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none',
-              page === item.id ? 'bg-surface-2 font-medium text-ink' : 'text-muted hover:bg-surface-2 hover:text-ink',
-            )}
-          >
-            <item.icon className="size-4" aria-hidden />
-            {item.label}
-          </a>
-        ))}
-      </nav>
-    </header>
+    <div className="shrink-0 px-2.5 pt-2.5 lg:hidden">
+      <GlassCard
+        tint={0.78}
+        blur={8}
+        optics={SHELL_GLASS_OPTICS}
+        className="rounded-[22px] text-ink"
+      >
+        <header>
+          <div className="flex items-center gap-3 px-4 py-2.5">
+            <a href="#/studio" className="flex items-center gap-2" aria-label="Air1 首页">
+              <BrandMark className="size-7" />
+              <span className="text-sm font-semibold text-ink">Air1</span>
+            </a>
+            <span className="text-xs text-faint" aria-hidden>
+              /
+            </span>
+            <span className="text-sm text-muted">{pageLabel(page)}</span>
+            <ThemeToggle className="ml-auto" />
+          </div>
+          <nav className="grid grid-cols-4 gap-1 px-2.5 pb-2.5" aria-label="主导航">
+            {NAV.map((item) => {
+              const active = page === item.id;
+              return (
+                <a
+                  key={item.id}
+                  href={`#/${item.id}`}
+                  aria-current={active ? 'page' : undefined}
+                  className={cn(
+                    'inline-flex items-center justify-center gap-1 rounded-full px-1.5 py-1.5 text-xs whitespace-nowrap transition-colors focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none sm:gap-1.5 sm:px-3 sm:text-sm',
+                    active
+                      ? 'bg-cta font-medium text-on-cta shadow-sm'
+                      : 'text-muted hover:bg-surface-2 hover:text-ink',
+                  )}
+                >
+                  <item.icon className="size-3.5 shrink-0 sm:size-4" aria-hidden />
+                  {item.label}
+                </a>
+              );
+            })}
+          </nav>
+        </header>
+      </GlassCard>
+    </div>
   );
 }
