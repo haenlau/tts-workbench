@@ -6,9 +6,9 @@ import { AccessScreen } from './components/AccessScreen';
 import { Dock } from './components/Dock';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { ToastProvider } from './components/Toast';
-import { Button, Spinner } from './components/ui';
+import { Button, IconButton, Spinner } from './components/ui';
 import { cn } from './lib/cn';
-import { setTheme, THEME_ICONS, THEME_META, THEME_ORDER, useTheme } from './lib/hooks';
+import { setTheme, THEME_ICONS, THEME_META, useTheme, type Theme } from './lib/hooks';
 import { pageLabel, type PageId, useRoute } from './lib/router';
 import { HistoryPage } from './pages/History';
 import { SettingsPage } from './pages/Settings';
@@ -192,65 +192,95 @@ function Workbench() {
   );
 }
 
-/** 左下角的状态：两家引擎各配置了密钥算“就绪”。真正的连通性测试在设置页。 */
-function ApiStatus() {
-  const config = useEngineConfig().config;
-  const mimo = Boolean(config?.providers?.mimo?.configured);
-  const fish = Boolean(config?.providers?.fish?.configured);
-  const ready = Number(mimo) + Number(fish);
-  const summary = !config
-    ? 'API 连接中…'
-    : ready === 2
-      ? 'API 就绪 · 2/2'
-      : ready === 1
-        ? 'API 就绪 · 1/2'
-        : 'API 未配置 · 0/2';
-  const missing = [fish ? null : 'Fish Audio 未配置密钥', mimo ? null : 'MiMo 未配置密钥']
-    .filter((item) => item !== null)
-    .join('；');
-
+/**
+ * 侧边栏最底下的一行：左边是引擎状态，右边是外观开关。
+ * 状态只是圆点加一行小字，不套框——两家引擎都配好密钥时它就安安静静待着，
+ * 有引擎没配时才变成一个去设置页的链接。真正的连通性测试在设置页。
+ * 圆点和文字落在上面导航项的图标和文字的同一条线上（侧边栏内边距 12 + 导航项内边距 12）。
+ */
+function SidebarFooter() {
   return (
-    <div
-      title={missing || '两家引擎都已配置密钥'}
-      className="flex items-center justify-between rounded-lg bg-surface-2 px-3 py-2 text-xs"
-    >
-      <span className="flex items-center gap-2 text-muted">
-        <span
-          className={cn('size-1.5 rounded-full', !config ? 'bg-faint' : ready === 2 ? 'bg-success' : ready === 1 ? 'bg-warning' : 'bg-danger')}
-          aria-hidden
-        />
-        {summary}
-      </span>
-      <span className="text-[11px] text-faint">Fish · MiMo</span>
+    <div className="flex h-10 shrink-0 items-center gap-2 border-t border-line pr-3 pb-1 pl-6">
+      <EngineStatus />
+      <ThemeToggle />
     </div>
   );
 }
 
-function ThemeSwitch({ className }: { className?: string }) {
-  const theme = useTheme();
+const STATUS_DOT = {
+  idle: 'bg-faint',
+  ok: 'bg-success',
+  warn: 'bg-warning',
+  bad: 'bg-danger',
+} as const;
+
+function StatusDot({ tone }: { tone: keyof typeof STATUS_DOT }) {
   return (
-    <div className={cn('flex items-center gap-1', className)} role="group" aria-label="外观">
-      {THEME_ORDER.map((option) => {
-        const Icon = THEME_ICONS[option];
-        const active = theme === option;
-        return (
-          <button
-            key={option}
-            type="button"
-            aria-label={THEME_META[option].label}
-            title={THEME_META[option].hint}
-            aria-pressed={active}
-            onClick={() => setTheme(option)}
-            className={cn(
-              'flex size-8 items-center justify-center rounded-lg transition-colors focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none',
-              active ? 'bg-surface-3 text-ink' : 'text-faint hover:bg-surface-2 hover:text-ink',
-            )}
-          >
-            <Icon className="size-4" aria-hidden />
-          </button>
-        );
-      })}
+    <span className="flex size-4 shrink-0 justify-center" aria-hidden>
+      <span className={cn('size-1.5 rounded-full', STATUS_DOT[tone])} />
+    </span>
+  );
+}
+
+const STATUS_ROW = 'flex h-9 min-w-0 flex-1 items-center gap-2.5';
+
+function EngineStatus() {
+  const config = useEngineConfig().config;
+  const mimo = Boolean(config?.providers?.mimo?.configured);
+  const fish = Boolean(config?.providers?.fish?.configured);
+  const ready = Number(mimo) + Number(fish);
+  // 悬停时能看到缺的是哪一家
+  const missing = [fish ? null : 'Fish Audio 未配置密钥', mimo ? null : 'MiMo 未配置密钥']
+    .filter((item) => item !== null)
+    .join('；');
+
+  if (!config) {
+    return (
+      <div role="status" className={STATUS_ROW}>
+        <StatusDot tone="idle" />
+        <span className="truncate text-xs text-muted">正在检查引擎…</span>
+      </div>
+    );
+  }
+
+  if (ready === 2) {
+    return (
+      <div role="status" title="两家引擎都已配置密钥。连通性测试在设置页" className={STATUS_ROW}>
+        <StatusDot tone="ok" />
+        <span className="truncate text-xs text-muted">引擎 2/2 就绪</span>
+      </div>
+    );
+  }
+
+  return (
+    <div role="status" className={STATUS_ROW}>
+      <StatusDot tone={ready === 1 ? 'warn' : 'bad'} />
+      {/* 负外边距抵消内边距，文字的位置和上面两种状态对齐 */}
+      <a
+        href="#/settings"
+        title={`${missing}。到设置页查看`}
+        className="-ml-1.5 min-w-0 truncate rounded-md px-1.5 py-1 text-xs text-ink transition-colors hover:bg-surface-2 focus-visible:ring-2 focus-visible:ring-accent/60 focus-visible:outline-none"
+      >
+        引擎 {ready}/2 就绪 · 去设置
+      </a>
     </div>
+  );
+}
+
+/**
+ * 外观开关：一个图标按钮，点一下在墨水和纸张之间切换。
+ * 图标是当前这套外观（月亮 = 墨水，太阳 = 纸张），悬停提示写的是点了会切到哪一套。
+ * 这里只有图标，所以用通用的月亮 / 太阳；带名字的二选一在设置页「外观」。
+ */
+function ThemeToggle({ className }: { className?: string }) {
+  const theme = useTheme();
+  const next: Theme = theme === 'dark' ? 'light' : 'dark';
+  const Icon = THEME_ICONS[theme];
+  const label = `切换到${THEME_META[next].label}外观`;
+  return (
+    <IconButton label={label} onClick={() => setTheme(next)} className={className}>
+      <Icon className="size-4" aria-hidden />
+    </IconButton>
   );
 }
 
@@ -282,10 +312,7 @@ function Sidebar({ page }: { page: PageId }) {
         ))}
       </nav>
 
-      <div className="space-y-2 border-t border-line p-3">
-        <ApiStatus />
-        <ThemeSwitch className="justify-center" />
-      </div>
+      <SidebarFooter />
     </aside>
   );
 }
@@ -303,7 +330,7 @@ function TopBar({ page }: { page: PageId }) {
           /
         </span>
         <span className="text-sm text-muted">{pageLabel(page)}</span>
-        <ThemeSwitch className="ml-auto" />
+        <ThemeToggle className="ml-auto" />
       </div>
       <nav className="flex gap-1 overflow-x-auto px-3 pb-2" aria-label="主导航">
         {NAV.map((item) => (

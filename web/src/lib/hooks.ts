@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type RefObject } from 'react';
-import { Droplet, FileText, type LucideIcon } from 'lucide-react';
+import { Moon, Sun, type LucideIcon } from 'lucide-react';
 
 /** active 为 true 期间每 tick 毫秒更新一次已流逝时间，用于“已等待 N 秒”这类提示。 */
 export function useElapsed(active: boolean, tick = 200): number {
@@ -100,8 +100,8 @@ export const THEME_META: Record<Theme, { label: string; hint: string }> = {
 /** 外观按钮的排列顺序：默认的那个排在前面。 */
 export const THEME_ORDER: Array<Theme> = ['dark', 'light'];
 
-/** 外观按钮的图标：一滴墨，一张纸。 */
-export const THEME_ICONS: Record<Theme, LucideIcon> = { light: FileText, dark: Droplet };
+/** 外观的图标：月亮是墨水，太阳是纸张。图标有单独出现的时候（侧边栏的开关只有一个图标），所以用一眼能认的月亮 / 太阳，不按字面画成墨滴和纸页。 */
+export const THEME_ICONS: Record<Theme, LucideIcon> = { light: Sun, dark: Moon };
 
 const THEME_KEY = 'tsw.theme';
 
